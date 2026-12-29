@@ -900,7 +900,7 @@ impl Overlay {
     }
 
     /// What was open is gone, but the blur of the islands may still be the one from before.
-    fn freshen(&self) {
+    pub fn freshen(&self) {
         if matches!(self.style.backdrop, Backdrop::Live) {
             for (_, s) in &self.bar {
                 let _ = s.glass.freshen();

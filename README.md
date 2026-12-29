@@ -1,3 +1,26 @@
+# Smooth for Windows 10
+
+An unofficial version of [Smooth](https://github.com/fursonek/smooth) by [fursonek](https://github.com/fursonek), made from **0.6.1**, that aims to
+run well on **Windows 10** (2004 or later, x64). The original is made for Windows 11. Version: `0.6.1-win10.1`.
+
+**State: experimental.** It is built and the parts that do not need Windows are tested, but nobody has reported yet how it does on a real
+Windows 10. Start with `smooth.exe --try`, which runs beside the normal taskbar and changes nothing. If the taskbar is ever missing: `smooth.exe --restore`.
+
+What is different from Smooth 0.6.1:
+
+- **Live glass on Windows 10**, instead of a blurred wallpaper. By [mechugo](https://github.com/mechugo/smooth).
+- **Screens that sleep and wake up:** the bars are built anew once it is quiet, not for every step, and not while the screens are dark. Screens that
+  need some seconds to come back are waited for.
+- **From the coming 0.7 of the original:** the last missing icons on Windows 10, icons of Store apps without a coloured square, the strip for the
+  bar that Explorer sometimes drops, and glass that stayed grey after a panel closed.
+- **Updates are off,** because an official one would take the place of this version.
+
+Problems with this version belong here and not with the original project. Licence: GPL-3.0, as the original.
+
+---
+
+*The original readme follows.*
+
 <p align="center"><img src="docs/images/banner.webp" width="100%" alt="The bar over three wallpapers: its glass takes their colours while the pill shows music, a message and the volume"></p>
 <h1 align="center">Smooth</h1>
 <p align="center">A shell for Windows 11: a floating bar of glass islands, and one pill that grows into whatever you need.</p>

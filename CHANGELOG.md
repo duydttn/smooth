@@ -3,6 +3,26 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 0.6.1-win10.1
+
+An unofficial version for Windows 10, made from 0.6.1.
+
+### New
+
+- Live glass on Windows 10 2004 and later. Older ones still get the wallpaper.
+
+### Better
+
+- When screens go to sleep or wake up, the bars are built anew once and not for every step, and screens that take some seconds to come back are
+  waited for.
+- Smooth does not look for updates: they are made for Windows 11 and would replace this version.
+
+### Fixed
+
+- The last two icons missing on Windows 10 are there, and apps from the Store have no coloured square behind their icon.
+- The glass of the bar no longer stays grey after a panel has closed.
+- Windows no longer cover the bar after Explorer has forgotten the room kept for it.
+
 ## 0.6.1
 
 ### Better

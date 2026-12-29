@@ -47,6 +47,9 @@ changes, because none of them has a size of its own.
 Three backdrops: *live* (blurred windows behind, from the host backdrop brush), *wallpaper* (a blurred picture painted once, the
 cheapest that still looks like glass) and *solid* (also used when Windows is told to show no transparency).
 
+On Windows 10 a window is allowed to see what is behind it by an undocumented "accent" instead of the documented attribute
+(`backdrop_before_11`), from build 19041 on. When to look at the screens again after they have changed is decided by `core::screens`.
+
 The live backdrop shows what is behind the *window*, never the glass below in the same window. So a menu, which opens over panels, has a second
 blur between backdrop and tint that takes care of those (`Glass::over`).
 

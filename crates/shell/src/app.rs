@@ -217,6 +217,7 @@ pub struct App {
     pub revealed: Option<isize>,
     pub game: bool,
     visible: bool,
+    calm: smooth_core::screens::Calm,
     /// How often the computer was measured since the numbers came into view.
     looks: u32,
     /// The player whose sound moves the bars.
@@ -331,6 +332,7 @@ impl App {
             revealed: None,
             game: false,
             visible: true,
+            calm: Default::default(),
             looks: 0,
             listening: None,
             used: (String::new(), util::now()),
@@ -710,7 +712,7 @@ impl App {
                 self.dirty |= topic::APPS | topic::PILL;
             }
             Tick::Update => {
-                if self.st.cfg.general.updates && !self.st.update.busy() {
+                if smooth_core::release::UPDATES && self.st.cfg.general.updates && !self.st.update.busy() {
                     crate::update::look(&self.link);
                     self.after(Tick::Update, LOOK);
                 }
@@ -788,11 +790,12 @@ impl App {
                     self.restyle();
                     self.wallpaper();
                 }
-                self.after(Tick::Display, 400);
+                self.look_at_screens(400);
             }
-            Ev::Display => self.after(Tick::Display, 400),
+            Ev::Display => self.look_at_screens(400),
             Ev::Resumed => {
-                self.after(Tick::Display, 800);
+                self.calm.woke(Instant::now());
+                self.look_at_screens(800);
                 self.after(Tick::Minute, 0);
                 for t in [Tick::Weather, Tick::Calendars, Tick::Github] {
                     self.later(t, 8000);
@@ -803,10 +806,14 @@ impl App {
             }
             Ev::Visible(on) => {
                 self.screen_time();
+                let woke = on && !self.visible;
                 self.visible = on;
                 self.dirty |= topic::CLOCK;
+                if woke {
+                    self.calm.woke(Instant::now());
+                }
                 if on {
-                    self.after(Tick::Display, 1500);
+                    self.look_at_screens(1500);
                 }
             }
             Ev::Power => {
@@ -1235,7 +1242,7 @@ impl App {
         !self.st.look.transparency || self.st.cfg.look.glass == Glass::Solid
     }
     fn wallpaper_glass(&self) -> bool {
-        self.st.cfg.look.glass == Glass::Wallpaper || (self.st.cfg.look.glass == Glass::Live && !util::win11())
+        self.st.cfg.look.glass == Glass::Wallpaper || (self.st.cfg.look.glass == Glass::Live && !util::live_glass())
     }
     pub fn restyle(&mut self) {
         let solid = self.solid();
@@ -1280,12 +1287,21 @@ impl App {
         let _ = self.to.power.send(power::Pick::Refresh);
         Ok(())
     }
+    /// Something about the screens has changed. Look at them once it is quiet.
+    fn look_at_screens(&mut self, ms: u64) {
+        let when = self.calm.changed(Instant::now(), Duration::from_millis(ms));
+        self.cancel(Tick::Display);
+        self.at(Tick::Display, when);
+    }
     /// Screens came, went or changed size.
     fn rebuild(&mut self) {
-        let same = {
-            let now = self.monitors();
-            now.len() == self.screens.len() && now.iter().zip(&self.screens).all(|(a, b)| *a == b.m)
-        };
+        let monitors = self.monitors();
+        let idle = Duration::from_secs(util::idle_seconds() as u64);
+        if let Some(wait) = self.calm.look(Instant::now(), self.visible, idle, self.screens.len(), monitors.len()) {
+            self.at(Tick::Display, Instant::now() + wait);
+            return;
+        }
+        let same = monitors.len() == self.screens.len() && monitors.iter().zip(&self.screens).all(|(a, b)| *a == b.m);
         if same {
             if self.gfx.recover() {
                 for s in &mut self.screens {
@@ -1300,6 +1316,8 @@ impl App {
             for s in &mut self.screens {
                 s.check_strip(&self.st);
                 s.settle();
+                // The blur may still be the one from before the screen went dark.
+                s.freshen();
             }
             return;
         }
@@ -2101,7 +2119,7 @@ impl App {
         }
     }
     pub fn look_for_update(&mut self) {
-        if !self.st.update.busy() {
+        if smooth_core::release::UPDATES && !self.st.update.busy() {
             self.st.update.stage = Stage::Looking;
             self.dirty |= topic::UPDATE;
             crate::update::look(&self.link);

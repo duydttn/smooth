@@ -5,6 +5,11 @@ use std::fmt;
 
 /// Where releases come from.
 pub const REPO: &str = "fursonek/smooth";
+/// Releases come from the original project and are made for Windows 11. One of them would take the place of this version for
+/// Windows 10, so it does not look for any.
+pub const UPDATES: bool = false;
+/// All of the version, as in `0.6.1-win10.1`.
+pub const FULL: &str = env!("CARGO_PKG_VERSION");
 /// The file of a release that is the program.
 const FILE: &str = "smooth.exe";
 /// Nothing this program has a reason to be bigger than.
@@ -19,9 +24,9 @@ impl Version {
         let v = Version(n.next()??, n.next()??, n.next()??);
         n.next().is_none().then_some(v)
     }
-    /// The one that is running.
+    /// The one that is running, or rather the one of the original project it is made from.
     pub fn own() -> Version {
-        Version::parse(env!("CARGO_PKG_VERSION")).unwrap_or_default()
+        Version::parse(FULL.split('-').next().unwrap_or("")).unwrap_or_default()
     }
 }
 impl fmt::Display for Version {
@@ -175,7 +180,8 @@ mod tests {
         for bad in ["", "v", "1.2", "1.2.3.4", "0.3.0-beta", "1.+2.3", "1.2.99999999999"] {
             assert_eq!(v(bad), None, "{bad}");
         }
-        assert_eq!(Version::own().to_string(), env!("CARGO_PKG_VERSION"));
+        assert_ne!(Version::own(), Version::default());
+        assert!(FULL.starts_with(&format!("{}-win10.", Version::own())));
     }
     #[test]
     fn a_release() {
