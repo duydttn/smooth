@@ -1,7 +1,7 @@
 <p align="center"><img src="docs/images/banner.webp" width="100%" alt="The bar over three wallpapers: its glass takes their colours while the pill shows music, a message and the volume"></p>
 <h1 align="center">Smooth</h1>
 <p align="center">A shell for Windows 11: a floating bar of glass islands, and one pill that grows into whatever you need.</p>
-<p align="center"><a href="https://github.com/fursonek/smooth/releases/latest">Download</a> · <a href="https://discord.gg/ypYdthMUR6">Discord</a> · <a href="CHANGELOG.md">What is new</a></p>
+<p align="center"><a href="#in-this-version-branch-win11">This version</a> · <a href="#getting-it">Building it</a> · <a href="CHANGELOG.md">What is new</a></p>
 
 ![Dark theme: quick settings, home panel and Start above the bar](docs/images/dark.jpg)
 
@@ -15,10 +15,24 @@ written in Rust, drawn by the compositor that Windows itself uses. No browser en
 
 ## In this version (branch `win11`)
 
-- **Dynamic Island.** With the bar at the bottom, the pill floats on its own at the top of the screen, stays while the bar hides,
-  and opens the home panel downwards. *Settings → Bar → Position → Dynamic Island* puts it back on the bar. The idea comes from
-  [PixelPerch](https://github.com/Rover1218/PixelPerch); no code of it is used.
-- **No updates at all.** Nothing is looked for or fetched, and the release no longer posts anywhere else.
+An unofficial version of [Smooth](https://github.com/fursonek/smooth) by [fursonek](https://github.com/fursonek), made from the coming
+0.7 of the original. The branch `win10` has the same changes for Windows 10. Problems with this version belong here and not with
+the original project.
+
+- **Dynamic Island.** With the bar at the bottom, the pill floats on its own at the top of the main screen, stays while the bar
+  hides, and opens the home panel downwards. The idea comes from [PixelPerch](https://github.com/Rover1218/PixelPerch) by Rover1218
+  (MIT); none of its code is used. Under *Settings → Bar → Position*:
+  - *Dynamic Island* puts the pill back on the bar.
+  - *Hide the Dynamic Island*: **Never**, **When idle** (the default) or **Always**. When idle, it leaves while nothing plays, no
+    notification, code or volume is on and no panel is open. Then it takes no clicks, so the tabs of a browser under it stay within
+    reach. Push the pointer against the top edge, where it sits, to call it back. **Always** keeps it out even for notifications;
+    the clock still opens the home panel.
+  - *Stays while music plays* decides whether music, and the news of a new song, keep it out while idle.
+- **Only apps on the other screens.** With a bar on every screen, the bars of the other screens show only their open apps, with no
+  pill, clock or widgets, so there is one Dynamic Island. What needs the pill opens on the main screen. A switch under *On every
+  screen* brings back the whole bar there.
+- **No updates at all.** Nothing is looked for or fetched, so nothing published elsewhere can take the place of the program, and the
+  release no longer posts anywhere else. New versions are built from this source by hand.
 
 ## What it does
 
@@ -136,8 +150,9 @@ Replacing a part of the system is only acceptable if it can never leave you with
 
 ## Getting it
 
-Download `smooth.exe` from the [latest release](https://github.com/fursonek/smooth/releases/latest), or `smooth-arm64.exe` for a PC with
-an ARM processor. It is one file:
+This version is built from its source: get [Rust](https://rustup.rs) and the Visual Studio C++ build tools, and run
+`cargo build --release`; the program is then `target\release\smooth.exe`. The downloads of the original project are the original,
+which looks for its own updates. It is one file:
 
 ```
 smooth.exe --try        beside the Windows taskbar, no keys taken
@@ -147,8 +162,7 @@ smooth.exe --install    copies it to your programs, with a shortcut
 
 The last one is also a button under *Settings → General* while Smooth is not installed.
 
-The file is not signed, so Windows may warn about it the first time. To build it yourself, get [Rust](https://rustup.rs) and the
-Visual Studio C++ build tools, and run `cargo build --release`; the program is then in `target\release`.
+The file is not signed, so Windows may warn about it the first time.
 
 `--quit` ends it, and `--uninstall` (or *Installed apps* in Windows) removes it, with everything it added elsewhere. Settings, to-dos and the rest live in
 `%LOCALAPPDATA%\Smooth`; `config.toml` can be edited by hand, and a change counts as soon as the file is saved. They are only deleted if you say so.
@@ -156,9 +170,7 @@ Visual Studio C++ build tools, and run `cargo build --release`; the program is t
 
 Needs Windows 11, on x64 or ARM64. So far it has run on one build of Windows, 26300.
 
-**Updates** come from inside. When there is a new version, the pill says so; a click shows what is new, and *Update now* brings
-it. Smooth is back within a second or two, with the timer still running. If the new version does not start, the old one takes its place
-again. Nothing is installed without that click, and *Settings → About* has a switch to stop looking.
+**Updates** are not looked for. To move to a newer version, build it again and put the new `smooth.exe` in place of the old one.
 
 ## What it costs
 
