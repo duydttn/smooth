@@ -1636,9 +1636,13 @@ impl App {
             return false;
         }
         let (x, y) = s.desktop_point(px, py);
-        // A little more than the island itself, so that it does not flicker at its rim.
-        let reach = if s.side.shows(Island::Pill) { 24.0 } else { 4.0 };
-        x >= r.x - reach && x <= r.right() + reach && y <= r.bottom() + reach
+        if !s.side.shows(Island::Pill) {
+            // Hidden, it is called only by the pointer pushed against the top edge: what is under it, such as the tabs of a
+            // browser, stays within reach.
+            return x >= r.x && x <= r.right() && y <= 1.0;
+        }
+        // Once out, it stays while the pointer is on it, with a little more so that it does not flicker at its rim.
+        x >= r.x - 24.0 && x <= r.right() + 24.0 && y <= r.bottom() + 12.0
     }
     /// Has the pill something to say that is worth coming out for? Over a video only the volume is.
     fn news(&self, full: bool) -> bool {
