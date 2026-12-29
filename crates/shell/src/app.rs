@@ -1596,14 +1596,17 @@ impl App {
             let pointed = s.side == Side::Pill && matches!(self.hover, Some((w, Slot::Bar(Island::Pill), _)) if w == s.input);
             // A Dynamic Island with nothing to show keeps out of the way, until the pointer goes up to where it is.
             let top = self.st.cfg.bar.island_on_top() && !full && s.island(Island::Pill).is_some();
-            let quiet = top && self.st.cfg.bar.island_idle && panel.is_none() && !menu && !self.news(full) && !self.playing() && !self.under_island(s);
+            let b = &self.st.cfg.bar;
+            let gone = top && b.island_gone;
+            let idle = b.island_idle && !self.news(full) && !(b.island_music && self.playing()) && !self.under_island(s);
+            let quiet = top && panel.is_none() && !menu && (gone || idle);
             let side = Side::of(Scene {
                 away,
                 revealed: self.revealed == Some(id),
                 used: panel == Some(false) && !shot || panel.is_none() && menu,
                 middle: panel == Some(true) || cargo || self.shown.picker.as_ref().is_some_and(|p| p.monitor == id),
                 // The Dynamic Island stays while the bar hides, and leaves only to what is full screen.
-                news: pointed || shot || self.news(full) || top && !quiet,
+                news: !gone && (pointed || shot || self.news(full)) || top && !quiet,
                 quiet,
             });
             if s.side != side {
@@ -1616,7 +1619,8 @@ impl App {
             }
         }
         // A hidden island takes no pointer, so where the pointer is gets looked at instead.
-        if self.st.cfg.bar.island_on_top() && self.st.cfg.bar.island_idle && !self.waiting(Tick::Island) {
+        let b = &self.st.cfg.bar;
+        if b.island_on_top() && b.island_idle && !b.island_gone && !self.waiting(Tick::Island) {
             self.after(Tick::Island, 150);
         }
     }

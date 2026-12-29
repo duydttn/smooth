@@ -206,6 +206,10 @@ pub struct Bar {
     pub island: bool,
     /// The Dynamic Island hides while it has nothing to show, and comes back for music, news and the pointer.
     pub island_idle: bool,
+    /// While idle, music keeps the Dynamic Island out.
+    pub island_music: bool,
+    /// The Dynamic Island never shows, except as the panel it opens.
+    pub island_gone: bool,
     pub hide: Hide,
     /// Only while the bar never hides.
     pub reserve_space: bool,
@@ -417,6 +421,8 @@ impl Default for Bar {
             floating_panels: false,
             island: true,
             island_idle: true,
+            island_music: true,
+            island_gone: false,
             hide: Hide::Never,
             reserve_space: true,
             icon_size: 26.0,
