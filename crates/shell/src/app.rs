@@ -70,6 +70,8 @@ pub enum Tick {
     Land,
     /// What is being dragged hangs straight again.
     Level,
+    /// Is the pointer up at a hidden Dynamic Island?
+    Island,
     Reveal,
     /// Is the window on the pointer still wanted there?
     Haul,
@@ -513,7 +515,7 @@ impl App {
 
     /// Can the whole bar be seen on some screen? Next to a game it can, on another one.
     fn on_show(&self) -> bool {
-        self.visible && self.screens.iter().any(|s| s.side == Side::Here)
+        self.visible && self.screens.iter().any(|s| s.side.whole())
     }
     /// Start and stop whatever costs something, depending on what is on show.
     fn demand(&mut self) {
@@ -643,8 +645,9 @@ impl App {
                     self.close(false);
                 }
             }
+            Tick::Island => self.aside(),
             Tick::Reveal => {
-                if let Some(s) = self.screens.iter().find(|s| s.side != Side::Here && !self.covered.contains(&s.m.id) && self.at_edge(s)) {
+                if let Some(s) = self.screens.iter().find(|s| !s.side.whole() && !self.covered.contains(&s.m.id) && self.at_edge(s)) {
                     self.revealed = Some(s.m.id);
                     self.look_around();
                 }
@@ -902,7 +905,7 @@ impl App {
     }
     /// Let the icon of an app feel something, wherever it can be seen.
     pub fn poke(&mut self, id: &str, p: Poke) {
-        for s in self.screens.iter_mut().filter(|s| s.side == Side::Here) {
+        for s in self.screens.iter_mut().filter(|s| s.side.whole()) {
             let _ = s.with(&self.st, self.motion, Slot::Bar(Island::Apps), |cx, s| s.page.poke(cx, id, p));
         }
     }
@@ -1579,7 +1582,7 @@ impl App {
             let s = &self.screens[n];
             let away = full || self.st.cfg.bar.hide == Hide::Always || self.reached.contains(&id);
             // It does not leave from under the pointer, except for something that is full screen.
-            if away && !full && s.side == Side::Here && self.revealed.is_none() && self.near(s) {
+            if away && !full && s.side.whole() && self.revealed.is_none() && self.near(s) {
                 self.revealed = Some(id);
                 self.after(Tick::Look, 400);
             }
@@ -1591,13 +1594,17 @@ impl App {
             let shot = panel.is_some() && self.panel() == Some(&What::Shot);
             // Nor does the pill, while it is pointed at.
             let pointed = s.side == Side::Pill && matches!(self.hover, Some((w, Slot::Bar(Island::Pill), _)) if w == s.input);
+            // A Dynamic Island with nothing to show keeps out of the way, until the pointer goes up to where it is.
+            let top = self.st.cfg.bar.island_on_top() && !full && s.island(Island::Pill).is_some();
+            let quiet = top && self.st.cfg.bar.island_idle && panel.is_none() && !menu && !self.news(full) && !self.playing() && !self.under_island(s);
             let side = Side::of(Scene {
                 away,
                 revealed: self.revealed == Some(id),
                 used: panel == Some(false) && !shot || panel.is_none() && menu,
                 middle: panel == Some(true) || cargo || self.shown.picker.as_ref().is_some_and(|p| p.monitor == id),
                 // The Dynamic Island stays while the bar hides, and leaves only to what is full screen.
-                news: pointed || shot || self.news(full) || self.st.cfg.bar.island_on_top() && !full && s.island(Island::Pill).is_some(),
+                news: pointed || shot || self.news(full) || top && !quiet,
+                quiet,
             });
             if s.side != side {
                 let from = self.along(&self.screens[n]);
@@ -1608,6 +1615,26 @@ impl App {
                 self.after(Tick::Look, 400);
             }
         }
+        // A hidden island takes no pointer, so where the pointer is gets looked at instead.
+        if self.st.cfg.bar.island_on_top() && self.st.cfg.bar.island_idle && !self.waiting(Tick::Island) {
+            self.after(Tick::Island, 150);
+        }
+    }
+    /// Is something playing that the Dynamic Island shows?
+    fn playing(&self) -> bool {
+        self.st.track.as_ref().is_some_and(|t| t.playing)
+    }
+    /// Is the pointer up at the Dynamic Island of this screen, shown or not?
+    fn under_island(&self, s: &Overlay) -> bool {
+        let Some(r) = s.island(Island::Pill) else { return false };
+        let (px, py) = self.pointer();
+        if util::monitor_at(px, py) != s.m.id {
+            return false;
+        }
+        let (x, y) = s.desktop_point(px, py);
+        // A little more than the island itself, so that it does not flicker at its rim.
+        let reach = if s.side.shows(Island::Pill) { 24.0 } else { 4.0 };
+        x >= r.x - reach && x <= r.right() + reach && y <= r.bottom() + reach
     }
     /// Has the pill something to say that is worth coming out for? Over a video only the volume is.
     fn news(&self, full: bool) -> bool {

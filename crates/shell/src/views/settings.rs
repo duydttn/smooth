@@ -280,6 +280,9 @@ fn rows(l: &mut List, p: Page) {
             l.pick(tr("Place on the screen"), "", picks!(cfg.bar.edge, bar.edge; tr("Bottom") => Edge::Bottom, tr("Top") => Edge::Top));
             if cfg.bar.edge == Edge::Bottom {
                 l.toggle(tr("Dynamic Island"), tr("The pill floats at the top of the screen and opens downwards"), cfg.bar.island, |c| c.bar.island ^= true);
+                if cfg.bar.island {
+                    l.toggle(tr("Hide while idle"), tr("Comes back for music, notifications and the pointer at the top"), cfg.bar.island_idle, |c| c.bar.island_idle ^= true);
+                }
             }
             l.toggle(tr("On every screen"), "", cfg.bar.all_screens, |c| c.bar.all_screens ^= true);
             if cfg.bar.all_screens {

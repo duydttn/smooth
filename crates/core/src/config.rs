@@ -204,6 +204,8 @@ pub struct Bar {
     /// Dynamic Island: with the bar at the bottom, the pill leaves the row and floats at the top of the screen, from where it
     /// opens downwards. After PixelPerch by Rover1218 (MIT).
     pub island: bool,
+    /// The Dynamic Island hides while it has nothing to show, and comes back for music, news and the pointer.
+    pub island_idle: bool,
     pub hide: Hide,
     /// Only while the bar never hides.
     pub reserve_space: bool,
@@ -414,6 +416,7 @@ impl Default for Bar {
             split_browsers: false,
             floating_panels: false,
             island: true,
+            island_idle: true,
             hide: Hide::Never,
             reserve_space: true,
             icon_size: 26.0,
