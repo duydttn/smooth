@@ -540,6 +540,8 @@ fn rows(l: &mut List, p: Page) {
                 (Stage::Rest, None) if u.looked.is_some() => l.button(&title, &format!("{} · {}", tr("This is the newest version"), last()), tr("Look again"), Act::LookForUpdate),
                 (Stage::Rest, None) => l.button(&title, "", tr("Look for a new one"), Act::LookForUpdate),
             }
+            // Who makes this version, and where it comes from.
+            l.button(tr("This version"), &tr("Made by {} from Smooth by fursonek").replace("{}", "VzDev"), tr("Open"), Act::Url("https://github.com/duydttn/smooth".into()));
             if UPDATES {
                 l.toggle(tr("Look for new versions"), tr("Asks GitHub a few times a day; nothing is installed by itself"), cfg.general.updates, |c| c.general.updates ^= true);
             }
