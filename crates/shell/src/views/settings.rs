@@ -831,6 +831,8 @@ fn about(l: &mut List) {
     let title = format!("{} {}", tr("Version"), Version::own());
     // This version never looks for another one: see `update::look`.
     l.row(&title, tr("New versions are not looked for"), 0.0);
+    // Who makes this version, and where it comes from.
+    l.button(tr("This version"), &tr("Made by {} from Smooth by fursonek").replace("{}", "VzDev"), tr("Open"), Act::Url("https://github.com/duydttn/smooth".into()));
     l.note(tr("Free software under the GPL 3.0 licence. An independent project, not connected with Microsoft."));
     l.button(tr("Quit"), tr("The Windows taskbar comes back at once"), tr("Quit"), Act::Quit);
 }
