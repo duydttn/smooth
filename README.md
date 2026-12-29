@@ -13,7 +13,12 @@ What is different from Smooth 0.6.1:
   need some seconds to come back are waited for.
 - **From the coming 0.7 of the original:** the last missing icons on Windows 10, icons of Store apps without a coloured square, the strip for the
   bar that Explorer sometimes drops, and glass that stayed grey after a panel closed.
-- **Updates are off,** because an official one would take the place of this version.
+- **Dynamic Island:** with the bar at the bottom, the pill floats at the top of the screen and opens downwards, after
+  [PixelPerch](https://github.com/Rover1218/PixelPerch) by Rover1218 (MIT). Settings → Bar → Dynamic Island turns it off.
+- **No updates at all:** the code that asked GitHub for new versions and replaced the program is gone, because an official version
+  would take the place of this one.
+- **A button for every browser window,** if you want it: Chrome, Edge and the others no longer put all their windows behind one icon.
+- **Screens one by one:** choose the main screen, which screens have a bar, and which islands each of the others shows.
 
 Problems with this version belong here and not with the original project. Licence: GPL-3.0, as the original.
 

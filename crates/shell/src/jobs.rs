@@ -57,7 +57,8 @@ pub enum Msg {
     Github(Vec<(Date, u8, u32)>),
     Limits(Vec<Plan>, Found),
     Release(crate::update::Answer),
-    /// How much of the new version is here, 0–1.
+    /// How much of the new version is here, 0–1. Never sent, since nothing is fetched.
+    #[allow(dead_code)]
     Fetched(f32),
     /// It is in place, or what went wrong.
     Updated(Result<(), String>),

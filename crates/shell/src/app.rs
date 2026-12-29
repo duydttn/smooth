@@ -1596,7 +1596,8 @@ impl App {
                 revealed: self.revealed == Some(id),
                 used: panel == Some(false) && !shot || panel.is_none() && menu,
                 middle: panel == Some(true) || cargo || self.shown.picker.as_ref().is_some_and(|p| p.monitor == id),
-                news: pointed || shot || self.news(full),
+                // The Dynamic Island stays while the bar hides, and leaves only to what is full screen.
+                news: pointed || shot || self.news(full) || self.st.cfg.bar.island_on_top() && !full,
             });
             if s.side != side {
                 let from = self.along(&self.screens[n]);
@@ -1698,16 +1699,18 @@ impl App {
             Some(p) => p.monitor,
             None => self.here(),
         });
+        // A panel that floats rather than growing out of its island: by choice, or Start beside a Dynamic Island.
+        let floats = crate::overlay::grows_from(&self.st, &what).is_none();
         let island = match &what {
             What::Widget(i) => *i,
             What::Weather | What::Quick(_) => Island::Status,
-            What::Start if self.st.cfg.bar.floating_panels => Island::Apps,
+            What::Start if floats => Island::Apps,
             What::Windows(_) => Island::Apps,
             _ => Island::Pill,
         };
         let from = from.or_else(|| {
             let s = self.screen(monitor)?;
-            if !self.st.cfg.bar.floating_panels || crate::overlay::panel_owner(&what).is_none() {
+            if !floats || crate::overlay::panel_owner(&what).is_none() {
                 return s.island(island).or_else(|| s.island(Island::Pill));
             }
             // Keyboard shortcuts and deeper Quick settings pages use the same button as a click.

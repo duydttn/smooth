@@ -7,11 +7,20 @@ those who use Smooth: what they will notice, in plain words.
 
 ### New
 
+- **Dynamic Island.** With the bar at the bottom, the pill floats on its own at the top of the screen: music with its wave, timers,
+  notifications, the volume, codes and the stash show there, and a click opens the home panel downwards. It stays while the bar hides
+  and leaves only for what is full screen. Start keeps opening from its button in the bar. Settings → Bar → Dynamic Island turns it off.
+  After [PixelPerch](https://github.com/Rover1218/PixelPerch) by Rover1218 (MIT).
 
 - Each window of Chrome, Edge and other browsers can have a button of its own on the bar, named after the window (Settings → Bar → Apps).
   The window that has been open longest keeps the browser's pin.
 - With more than one screen, Settings → Bar → Screens chooses the main one, which screens have a bar, and which islands each of the
   others shows.
+
+### Better
+
+- Updating is gone from the program, not only switched off: it never asks GitHub for a new version and never fetches or runs one, so
+  nothing published by the original project can take the place of this build.
 
 ## 0.6.1-win10.1
 

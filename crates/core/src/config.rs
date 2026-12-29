@@ -199,6 +199,9 @@ pub struct Bar {
     pub split_browsers: bool,
     /// Open panels beside the bar without moving its islands.
     pub floating_panels: bool,
+    /// Dynamic Island: with the bar at the bottom, the pill leaves the row and floats at the top of the screen, from where it
+    /// opens downwards. After PixelPerch by Rover1218 (MIT).
+    pub island: bool,
     pub hide: Hide,
     /// Only while the bar never hides.
     pub reserve_space: bool,
@@ -218,6 +221,10 @@ pub struct Bar {
 }
 
 impl Bar {
+    /// The pill is a Dynamic Island at the top of the screen, apart from the rest of the bar.
+    pub fn island_on_top(&self) -> bool {
+        self.island && self.edge == Edge::Bottom
+    }
     pub fn toggle_tray_pin(&mut self, key: &str) {
         if self.tray_pins.iter().any(|k| k == key) {
             self.tray_pins.retain(|k| k != key);
@@ -399,6 +406,7 @@ impl Default for Bar {
             islands_off: BTreeMap::new(),
             split_browsers: false,
             floating_panels: false,
+            island: true,
             hide: Hide::Never,
             reserve_space: true,
             icon_size: 26.0,
