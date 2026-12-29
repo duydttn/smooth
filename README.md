@@ -15,7 +15,7 @@ written in Rust, drawn by the compositor that Windows itself uses. No browser en
 
 ## In this version (branch `win11`)
 
-An unofficial version of [Smooth](https://github.com/fursonek/smooth) by [fursonek](https://github.com/fursonek), made from the coming
+An unofficial version by **VzDev** ([duydttn](https://github.com/duydttn)) of [Smooth](https://github.com/fursonek/smooth) by [fursonek](https://github.com/fursonek), made from the coming
 0.7 of the original. The branch `win10` has the same changes for Windows 10. Problems with this version belong here and not with
 the original project.
 
