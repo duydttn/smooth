@@ -1,6 +1,6 @@
 # Smooth for Windows 10
 
-An unofficial version of [Smooth](https://github.com/fursonek/smooth) by [fursonek](https://github.com/fursonek), made from **0.6.1**, that aims to
+An unofficial version by **VzDev** ([duydttn](https://github.com/duydttn)) of [Smooth](https://github.com/fursonek/smooth) by [fursonek](https://github.com/fursonek), made from **0.6.1**, that aims to
 run well on **Windows 10** (2004 or later, x64). The original is made for Windows 11. Version: `0.6.1-win10.1`.
 
 **State: experimental.** It is built and the parts that do not need Windows are tested, but nobody has reported yet how it does on a real
