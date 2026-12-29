@@ -216,16 +216,17 @@ fn screens(l: &mut List, st: &State) {
     if !cfg.bar.all_screens {
         return;
     }
+    l.toggle(tr("Only apps on the other screens"), tr("No pill, clock or widgets there"), cfg.bar.others_apps_only, |c| c.bar.others_apps_only ^= true);
     for (s, on) in chosen.iter().skip(1) {
         let title = format!("{} {}", tr("Screen"), number(s.name));
         let size = st.displays.iter().find(|m| m.name == s.name).map_or(String::new(), |m| format!("{} × {}", m.w, m.h));
         let name = s.name.to_string();
         l.switch(&title, &size, *on, Act::Set(Rc::new(move |c: &mut Config| c.bar.toggle_screen(&name))));
-        if !*on {
+        if !*on || cfg.bar.others_apps_only {
             continue;
         }
         for i in cfg.bar.order.iter().copied().filter(|i| !i.fixed()) {
-            let shown = cfg.bar.islands_on(s.name).contains(&i);
+            let shown = cfg.bar.islands_on(s.name, false).contains(&i);
             let name = s.name.to_string();
             l.switch(island_name(i), &title, shown, Act::Set(Rc::new(move |c: &mut Config| c.bar.toggle_island_on(&name, i))));
         }

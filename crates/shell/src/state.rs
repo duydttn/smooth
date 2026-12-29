@@ -594,7 +594,7 @@ impl State {
     }
     /// The islands of the bar of one screen, in their order.
     pub fn islands_on(&self, monitor: isize) -> Vec<Island> {
-        self.cfg.bar.islands_on(self.screen_name(monitor))
+        self.cfg.bar.islands_on(self.screen_name(monitor), monitor == self.main)
     }
     /// Whether the bar of a screen leaves out what is on the others.
     fn own_only(&self, monitor: isize) -> bool {

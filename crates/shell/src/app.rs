@@ -1597,7 +1597,7 @@ impl App {
                 used: panel == Some(false) && !shot || panel.is_none() && menu,
                 middle: panel == Some(true) || cargo || self.shown.picker.as_ref().is_some_and(|p| p.monitor == id),
                 // The Dynamic Island stays while the bar hides, and leaves only to what is full screen.
-                news: pointed || shot || self.news(full) || self.st.cfg.bar.island_on_top() && !full,
+                news: pointed || shot || self.news(full) || self.st.cfg.bar.island_on_top() && !full && s.island(Island::Pill).is_some(),
             });
             if s.side != side {
                 let from = self.along(&self.screens[n]);
@@ -1708,7 +1708,12 @@ impl App {
             What::Windows(_) => Island::Apps,
             _ => Island::Pill,
         };
-        let from = from.or_else(|| {
+        // A screen whose bar has only its apps sends the rest to the main screen, where the pill is.
+        let bare = self.screen(monitor).is_some_and(|s| s.island(island).is_none() && s.island(Island::Pill).is_none());
+        let moved = bare && monitor != self.st.main && self.screen(self.st.main).is_some();
+        let monitor = if moved { self.st.main } else { monitor };
+        // Where it was asked for on the other screen means nothing here.
+        let from = from.filter(|_| !moved).or_else(|| {
             let s = self.screen(monitor)?;
             if !floats || crate::overlay::panel_owner(&what).is_none() {
                 return s.island(island).or_else(|| s.island(Island::Pill));

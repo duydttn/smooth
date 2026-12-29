@@ -195,6 +195,8 @@ pub struct Bar {
     pub screens_off: Vec<String>,
     /// Islands left out on a screen, by its name. The pill, the apps and the clock stay.
     pub islands_off: BTreeMap<String, Vec<Island>>,
+    /// The bars of the other screens show only the open apps: no pill, no clock, no widgets.
+    pub others_apps_only: bool,
     /// Each window of a browser has a button of its own.
     pub split_browsers: bool,
     /// Open panels beside the bar without moving its islands.
@@ -256,10 +258,14 @@ impl Bar {
         }
         v.into_iter().enumerate().map(|(i, s)| (s, i == 0 || self.all_screens && !self.screens_off.iter().any(|o| o == s.name))).collect()
     }
-    /// The islands of the bar on screen `name`, in their order.
-    pub fn islands_on(&self, name: &str) -> Vec<Island> {
+    /// The islands of the bar on screen `name`, in their order. There is one Dynamic Island, on the main screen.
+    pub fn islands_on(&self, name: &str, main: bool) -> Vec<Island> {
+        if !main && self.others_apps_only {
+            return self.order.iter().copied().filter(|i| *i == Island::Apps).collect();
+        }
         let off = self.islands_off.get(name).map_or(&[][..], |v| v.as_slice());
-        self.order.iter().copied().filter(|i| i.fixed() || !off.contains(i)).collect()
+        let island = !main && self.island_on_top();
+        self.order.iter().copied().filter(|i| i.fixed() || !off.contains(i)).filter(|i| !(island && *i == Island::Pill)).collect()
     }
     /// Show or leave out an island on one screen.
     pub fn toggle_island_on(&mut self, name: &str, i: Island) {
@@ -404,6 +410,7 @@ impl Default for Bar {
             main_screen: String::new(),
             screens_off: vec![],
             islands_off: BTreeMap::new(),
+            others_apps_only: true,
             split_browsers: false,
             floating_panels: false,
             island: true,
@@ -613,10 +620,16 @@ mod tests {
     fn a_screen_can_leave_islands_out() {
         let mut c = Config::default();
         let second = r"\\.\DISPLAY2";
+        // Out of the box the other screens have only their apps, and the one Dynamic Island is on the main screen.
+        assert_eq!(c.bar.islands_on(second, false), [Island::Apps]);
+        assert!(c.bar.islands_on(r"\\.\DISPLAY1", true).contains(&Island::Pill));
+        c.bar.others_apps_only = false;
+        assert!(!c.bar.islands_on(second, false).contains(&Island::Pill));
+        c.bar.island = false;
         c.bar.toggle_island_on(second, Island::Cpu);
         c.bar.toggle_island_on(second, Island::Disk);
-        assert_eq!(c.bar.islands_on(second), [Island::Memory, Island::Status, Island::Pill, Island::Apps, Island::Ai]);
-        assert_eq!(c.bar.islands_on(r"\\.\DISPLAY1"), c.bar.order);
+        assert_eq!(c.bar.islands_on(second, false), [Island::Memory, Island::Status, Island::Pill, Island::Apps, Island::Ai]);
+        assert_eq!(c.bar.islands_on(r"\\.\DISPLAY1", true), c.bar.order);
         assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);
         c.bar.toggle_island_on(second, Island::Cpu);
         c.bar.toggle_island_on(second, Island::Disk);
