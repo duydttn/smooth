@@ -291,6 +291,9 @@ pub struct Bar {
     pub apps_on: AppsOn,
     /// Open panels beside the bar without moving its islands.
     pub floating_panels: bool,
+    /// Dynamic Island: with the bar at the bottom, the pill leaves the bar and floats at the top of the screen, from where it
+    /// opens downwards. After PixelPerch by Rover1218 (MIT).
+    pub island: bool,
     pub hide: Hide,
     /// A thin line stays at the edge while the bar is hidden.
     pub line: bool,
@@ -331,6 +334,10 @@ pub struct OnScreen {
 }
 
 impl Bar {
+    /// The pill is a Dynamic Island at the top of the screen, apart from the rest of the bar.
+    pub fn island_on_top(&self) -> bool {
+        self.island && self.edge == Edge::Bottom
+    }
     /// Which of the screens have a bar, by their place in the list; the main one comes first in it. There is always a
     /// bar, for without any nobody could get to the settings, and which screens are connected changes.
     pub fn bars(&self, all: &[&str]) -> Vec<usize> {
@@ -693,6 +700,7 @@ impl Default for Bar {
             screens: BTreeMap::new(),
             apps_on: AppsOn::Everywhere,
             floating_panels: false,
+            island: true,
             hide: Hide::Never,
             line: false,
             reserve_space: true,

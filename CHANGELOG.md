@@ -9,6 +9,9 @@ Not released yet. This is what is in so far; more is on its way.
 
 ### New
 
+- Dynamic Island (win11): with the bar at the bottom, the pill floats at the top of the screen and opens downwards. It stays while the
+  bar hides, and can be put back on the bar under Settings → Bar → Position.
+- No updates (win11): Smooth never looks for or fetches a new version. The release no longer announces itself anywhere either.
 - The settings have a search field, and what stood on long pages has pages of its own.
 - Settings can be kept in a file and loaded from one, under Settings → Privacy. A change you make to `config.toml` yourself is taken over at
   once.

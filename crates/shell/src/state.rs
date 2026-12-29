@@ -273,7 +273,8 @@ pub enum Act {
     KeepSettings,
     LoadSettings,
     Claude(Claude),
-    /// Ask for a new version now.
+    /// Ask for a new version now. Never made: this version does not look.
+    #[allow(dead_code)]
     LookForUpdate,
     Update,
     ColorPicker,

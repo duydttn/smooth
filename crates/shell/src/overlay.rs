@@ -57,7 +57,8 @@ pub struct Cargo {
 
 /// Which island a panel grows out of, if it does.
 pub fn grows_from(st: &State, w: &What) -> Option<Island> {
-    if st.cfg.bar.floating_panels {
+    // With a Dynamic Island, Start stays with its button in the bar at the bottom.
+    if st.cfg.bar.floating_panels || st.cfg.bar.island_on_top() && matches!(w, What::Start) {
         None
     } else {
         panel_owner(w)
@@ -71,6 +72,10 @@ pub fn panel_owner(w: &What) -> Option<Island> {
         What::Quick(_) => Some(Island::Status),
         _ => None,
     }
+}
+/// Is this island the Dynamic Island, at the top of the screen and apart from the bar?
+pub fn on_top(st: &State, i: Island) -> bool {
+    i == Island::Pill && st.cfg.bar.island_on_top()
 }
 pub fn in_the_middle(w: &What) -> bool {
     matches!(w, What::Settings(_) | What::Welcome(_) | What::Switcher)
@@ -448,7 +453,8 @@ impl Overlay {
         if self.side != Side::Gone {
             for (i, s) in &self.bar {
                 // A panel, a message that is higher than the strip and what hangs on the pointer have glass of their own.
-                let flat = matches!(s.what, What::Island(_)) && s.rect.h <= views::bar::PILL_H && held != Some(*i);
+                // The Dynamic Island is not part of the strip at the bottom.
+                let flat = matches!(s.what, What::Island(_)) && s.rect.h <= views::bar::PILL_H && held != Some(*i) && !on_top(st, *i);
                 s.glass.bare(whole && flat, time)?;
             }
         }
@@ -523,11 +529,13 @@ impl Overlay {
         }
         let bottom = st.cfg.bar.edge == Edge::Bottom;
         if self.whole(st) {
-            for (_, r) in places.iter_mut().filter(|p| p.1.h <= views::bar::PILL_H) {
+            for (_, r) in places.iter_mut().filter(|p| p.1.h <= views::bar::PILL_H && !on_top(st, p.0)) {
                 r.y += if bottom { layout::sink(st) } else { -layout::sink(st) };
             }
         }
         let edge = if bottom { (0.5, 1.0) } else { (0.5, 0.0) };
+        // The Dynamic Island hangs from the top, whatever the bar does.
+        let anchor_of = |i: Island| if on_top(st, i) { (0.5, 0.0) } else { edge };
         let cx = Cx { gfx: &self.gfx, st, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
         let size = (self.m.w as f32, self.m.h as f32);
         let first = self.bar.is_empty();
@@ -578,7 +586,7 @@ impl Overlay {
                 }
                 None => {
                     let make = || -> Result<(Surface, Carrier)> {
-                        let s = Surface::new(&cx, &self.style, size, &what, *r, edge)?;
+                        let s = Surface::new(&cx, &self.style, size, &what, *r, anchor_of(*i))?;
                         let c = Carrier::new(&self.gfx, &s.glass)?;
                         self.bars.Children()?.InsertAtTop(&c.visual)?;
                         Ok((s, c))
@@ -622,7 +630,7 @@ impl Overlay {
                 What::Menu(_) => layout::at(st, cx.ctx, p.from.x, p.from.y, s),
                 // Magnified apps reach above the bar.
                 What::Tip(_) => layout::above(st, cx.ctx, p.from, s, if apps.is_some_and(|a| a.contains(p.from.cx(), p.from.cy())) { 19.0 } else { 9.0 }),
-                w if st.cfg.bar.floating_panels && panel_owner(w).is_some() => layout::popover(st, cx.ctx, p.from, s),
+                w if grows_from(st, w).is_none() && panel_owner(w).is_some() => layout::popover(st, cx.ctx, p.from, s),
                 _ => layout::above(st, cx.ctx, p.from, s, 10.0),
             }
         };
@@ -638,6 +646,9 @@ impl Overlay {
                 }
                 (None, Some(p)) => {
                     let r = rect_of(&p);
+                    // What opens from the Dynamic Island comes down out of it.
+                    let low = !layout::downward(st, cx.ctx, p.from);
+                    let anchor = if anchor == edge && !low { (0.5, 0.0) } else { anchor };
                     let make = || -> Result<Surface> {
                         let s = Surface::new(&cx, &self.style, size, &p.what, r, anchor)?;
                         self.panels.Children()?.InsertAtTop(&s.glass.root)?;
@@ -653,7 +664,7 @@ impl Overlay {
                     let at = match &p.what {
                         What::Menu(_) => (p.from.x, p.from.y),
                         _ if anchor == (0.5, 0.5) => (r.cx(), r.cy()),
-                        _ => (p.from.cx(), if bottom { r.bottom() } else { r.y }),
+                        _ => (p.from.cx(), if low { r.bottom() } else { r.y }),
                     };
                     let time = if p.what == What::Switcher { motion.popover().mul_f32(0.6) } else { motion.popover() };
                     note(s.glass.pop_in((at.0 * self.scale, at.1 * self.scale), time));
@@ -766,7 +777,9 @@ impl Overlay {
     /// The open popover and what is between it and the edge, on the desktop.
     pub fn nest(&self, st: &State) -> Option<Rect> {
         let r = self.pop.as_ref()?.rect;
-        let r = if st.cfg.bar.edge == Edge::Bottom { rect(r.x, r.y, r.w, self.ctx.h - r.y) } else { rect(r.x, 0.0, r.w, r.bottom()) };
+        // Below the Dynamic Island the way to the edge goes up.
+        let up = st.cfg.bar.edge == Edge::Top || st.cfg.bar.island_on_top() && r.cy() < self.ctx.h / 2.0;
+        let r = if up { rect(r.x, 0.0, r.w, r.bottom()) } else { rect(r.x, r.y, r.w, self.ctx.h - r.y) };
         Some(px(r, self.scale).offset(self.m.x as f32, self.m.y as f32))
     }
     /// Drop the thumbnail composition device after a display or graphics reset and refresh any open preview.
@@ -873,9 +886,11 @@ impl Overlay {
         let left = if r.x < margin { 0.0 } else { r.x };
         let right = if r.right() > self.ctx.w - margin { self.ctx.w } else { r.right() };
         let r = rect(left, r.y, right - left, r.h);
+        // The Dynamic Island reaches up to the top of the screen.
+        let top = st.cfg.bar.island_on_top() && r.cy() < self.ctx.h / 2.0;
         match st.cfg.bar.edge {
-            Edge::Bottom => rect(r.x, r.cy(), r.w, self.ctx.h - r.cy()),
-            Edge::Top => rect(r.x, 0.0, r.w, r.cy()),
+            Edge::Bottom if !top => rect(r.x, r.cy(), r.w, self.ctx.h - r.cy()),
+            _ => rect(r.x, 0.0, r.w, r.cy()),
         }
     }
 
@@ -996,8 +1011,10 @@ impl Overlay {
         let mut longest = Duration::ZERO;
         for (i, s, c, on) in list {
             let f = far(s.rect);
+            // The Dynamic Island goes over the top edge, on its own.
+            let (dy, top) = if on_top(st, i) { (-dy.abs(), true) } else { (dy, false) };
             // Gathered under the pointer, from where they spread out.
-            let pull = if self.alone { 0.0 } else { ((x - s.rect.cx()) * 0.24).clamp(-150.0, 150.0) * self.scale };
+            let pull = if self.alone || top { 0.0 } else { ((x - s.rect.cx()) * 0.24).clamp(-150.0, 150.0) * self.scale };
             let _ = if on {
                 let after = motion.wave(f - first);
                 if i == Island::Apps {
@@ -1087,7 +1104,7 @@ impl Overlay {
     /// An island rises to meet the pointer.
     pub fn lift(&self, st: &State, i: Island, up: bool, motion: Motion) {
         let Some(s) = self.surface(Slot::Bar(i)).filter(|s| i != Island::Apps && (!up || matches!(s.what, What::Island(_)))) else { return };
-        let dy = if st.cfg.bar.edge == Edge::Bottom { -3.0 } else { 3.0 } * self.scale;
+        let dy = if st.cfg.bar.edge == Edge::Bottom && !on_top(st, i) { -3.0 } else { 3.0 } * self.scale;
         let _ = s.glass.lift(if up && !motion.reduced { dy.round() } else { 0.0 }, motion.follow());
     }
     /// Would something of this size show here, with the pointer there on the desktop?
@@ -1347,6 +1364,7 @@ mod tests {
     fn floating_panels_leave_their_islands_in_place() {
         let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
         let mut st = State::new(Default::default(), look);
+        st.cfg.bar.island = false;
         for floating in [false, true, false] {
             st.cfg.bar.floating_panels = floating;
             for what in [What::Start, What::Home, What::Clips, What::Code, What::Shot, What::Update] {
@@ -1355,6 +1373,12 @@ mod tests {
             assert_eq!(grows_from(&st, &What::Quick(Quick::Main)), (!floating).then_some(Island::Status));
             assert_eq!(grows_from(&st, &What::Widget(Island::Github)), None);
         }
+        // The Dynamic Island grows into the home panel, but Start stays with the bar.
+        st.cfg.bar.island = true;
+        assert_eq!(grows_from(&st, &What::Home), Some(Island::Pill));
+        assert_eq!(grows_from(&st, &What::Start), None);
+        st.cfg.bar.edge = smooth_core::config::Edge::Top;
+        assert_eq!(grows_from(&st, &What::Start), Some(Island::Pill));
     }
     #[test]
     fn the_bar_leaves_only_when_nobody_needs_it() {

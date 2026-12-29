@@ -13,6 +13,13 @@ written in Rust, drawn by the compositor that Windows itself uses. No browser en
 
 <p align="center"><a href="https://discord.gg/ypYdthMUR6"><img src="docs/images/discord.webp" width="100%" alt="Join us on Discord: get help, show your desktop, talk to the people who build it"></a></p>
 
+## In this version (branch `win11`)
+
+- **Dynamic Island.** With the bar at the bottom, the pill floats on its own at the top of the screen, stays while the bar hides,
+  and opens the home panel downwards. *Settings → Bar → Position → Dynamic Island* puts it back on the bar. The idea comes from
+  [PixelPerch](https://github.com/Rover1218/PixelPerch); no code of it is used.
+- **No updates at all.** Nothing is looked for or fetched, and the release no longer posts anywhere else.
+
 ## What it does
 
 **The bar** has one island per thing: apps, date and weather, memory, processor, disks, network, AI plan limits, GitHub
@@ -171,13 +178,12 @@ time at rest comes from reading the load for the islands every two seconds, and 
 
 ## Privacy
 
-There is no telemetry and no account. One thing is on from the start, and can be switched off under *Settings → About*: a few times a
-day Smooth asks GitHub whether there is a new version. GitHub sees what it sees of every visitor, an address and the name of the program. Everything
-else talks to the network only once you switch it on:
+There is no telemetry and no account. This version (branch `win11`) never asks anyone for a new version and never fetches one, so
+nothing published elsewhere can take the place of the program: new versions are built from this source by hand. Everything talks to
+the network only once you switch it on:
 
 | | |
 |---|---|
-| New versions | nothing about you or your computer, to [GitHub](https://github.com/fursonek/smooth/releases) |
 | Weather | what you type to find your town, then its coordinates, to [Open-Meteo](https://open-meteo.com) |
 | GitHub activity | your public contributions page, once you enter a user name |
 | Calendars | the `.ics` addresses you add |

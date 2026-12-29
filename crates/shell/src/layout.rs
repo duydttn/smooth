@@ -34,7 +34,9 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
     let order: Vec<_> = st.islands_on(ctx.monitor).collect();
     let at = |i: Island| order.iter().position(|o| *o == i).unwrap_or(0);
     let from_pill = |i: Island| at(i).abs_diff(at(Island::Pill));
-    let mut items: Vec<_> = order.iter().map(|i| Item { kind: *i, w: if *i == Island::Apps { 0.0 } else { bar::size(st, sh, *ctx, *i).0 } }).collect();
+    // A Dynamic Island is not one of the bar: it has the top of the screen to itself.
+    let on_top = bar.island_on_top() && order.contains(&Island::Pill);
+    let mut items: Vec<_> = order.iter().filter(|i| !(on_top && **i == Island::Pill)).map(|i| Item { kind: *i, w: if *i == Island::Apps { 0.0 } else { bar::size(st, sh, *ctx, *i).0 } }).collect();
     // Keep the user's position in the order even when all favourite apps are closed.
     items.retain(|i| i.kind != Island::Tray || i.w > 0.0);
     // The apps take what the others leave.
@@ -57,7 +59,7 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
     }
     let [left, middle, right] = Bar::ZONES.map(|z| items.iter().filter(|i| bar.zone(i.kind) == Some(z)).copied().collect::<Vec<_>>());
     let mut placed = rows([&left, &middle, &right], ctx.w, GAP, margin);
-    if let Some((i, s)) = grown {
+    if let Some((i, s)) = grown.filter(|(i, _)| !(on_top && *i == Island::Pill)) {
         // A panel stays over its island. At an end of the bar it opens towards the middle, and next to the pill away from that.
         let hold = match bar.zone(i) {
             Some(Zone::Left) => 0.0,
@@ -83,7 +85,27 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
         // Panels grow away from the edge.
         (p.kind, rect(p.x, if bottom { line + rest / 2.0 - h } else { line - rest / 2.0 }, p.w, h))
     };
-    placed.into_iter().map(place).collect()
+    let mut out: Vec<_> = placed.into_iter().map(place).collect();
+    if on_top {
+        let (w, h) = match grown {
+            Some((Island::Pill, s)) => s,
+            _ => (bar::size(st, sh, *ctx, Island::Pill).0, bar::pill_height(st)),
+        };
+        out.push((Island::Pill, dynamic_island(*ctx, w, h)));
+    }
+    out
+}
+
+/// Where the Dynamic Island goes: in the middle at the top, a little below the edge, growing downwards.
+pub fn dynamic_island(ctx: Ctx, w: f32, h: f32) -> Rect {
+    let w = w.min((ctx.w - 2.0 * MARGIN).max(1.0));
+    let h = h.min((ctx.h - 2.0 * MARGIN).max(1.0));
+    rect(((ctx.w - w) / 2.0).round().max(MARGIN), MARGIN, w, h)
+}
+
+/// Does something that belongs to `from` open downwards, away from the top of the screen?
+pub fn downward(st: &State, ctx: Ctx, from: Rect) -> bool {
+    st.cfg.bar.edge == Edge::Top || st.cfg.bar.island_on_top() && from.cy() < ctx.h / 2.0
 }
 
 /// How far from the edge a floating panel starts. Keeps the whole row clear, even when a notification makes the pill taller.
@@ -113,6 +135,9 @@ pub fn no_room(st: &State, sh: &Shared, mut ctx: Ctx) -> Vec<Island> {
 }
 /// Where a pill of that width goes when it comes out without the others: into the middle, or to its end of the bar.
 pub fn alone(st: &State, ctx: Ctx, w: f32) -> f32 {
+    if st.cfg.bar.island_on_top() {
+        return dynamic_island(ctx, w, 0.0).x;
+    }
     match st.cfg.bar.zone(Island::Pill) {
         Some(Zone::Left) => st.cfg.bar.distance,
         Some(Zone::Right) => (ctx.w - st.cfg.bar.distance - w).floor(),
@@ -134,7 +159,7 @@ pub fn popover(st: &State, ctx: Ctx, from: Rect, size: (f32, f32)) -> Rect {
     let w = size.0.min((ctx.w - 2.0 * MARGIN).max(1.0));
     let h = size.1.min((ctx.h - inset - MARGIN).max(1.0));
     let x = (from.cx() - w / 2.0).clamp(MARGIN, (ctx.w - w - MARGIN).max(MARGIN));
-    let y = if st.cfg.bar.edge == Edge::Bottom { ctx.h - inset - h } else { inset };
+    let y = if downward(st, ctx, from) { inset } else { ctx.h - inset - h };
     rect(x, y, w, h)
 }
 
@@ -142,7 +167,7 @@ pub fn popover(st: &State, ctx: Ctx, from: Rect, size: (f32, f32)) -> Rect {
 pub fn above(st: &State, ctx: Ctx, from: Rect, s: (f32, f32), gap: f32) -> Rect {
     let x = (from.cx() - s.0 / 2.0).clamp(MARGIN, (ctx.w - s.0 - MARGIN).max(MARGIN));
     let pill = st.cfg.bar.distance + bar::PILL_H;
-    let y = if st.cfg.bar.edge == Edge::Bottom { from.y.min(ctx.h - pill + 3.0) - gap - s.1 } else { from.bottom().max(pill - 3.0) + gap };
+    let y = if downward(st, ctx, from) { from.bottom().max(pill - 3.0) + gap } else { from.y.min(ctx.h - pill + 3.0) - gap - s.1 };
     rect(x, y.clamp(MARGIN, (ctx.h - s.1 - MARGIN).max(MARGIN)), s.0, s.1)
 }
 /// A menu at a point: beside the pointer, or next to the bar, never off the screen.
@@ -178,7 +203,60 @@ mod tests {
     use smooth_platform::stats::{Disk, Stats};
     fn screen(w: f32, h: f32) -> (Ctx, State) {
         let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
-        (Ctx { apps: 0, monitor: 0, w, h }, State::new(Default::default(), look))
+        // The pill in the bar, as in Smooth; the Dynamic Island has tests of its own.
+        let mut cfg = smooth_core::config::Config::default();
+        cfg.bar.island = false;
+        (Ctx { apps: 0, monitor: 0, w, h }, State::new(cfg, look))
+    }
+    fn with_island(w: f32, h: f32) -> (Ctx, State) {
+        let (ctx, mut st) = screen(w, h);
+        st.cfg.bar.island = true;
+        (ctx, st)
+    }
+
+    #[test]
+    fn the_dynamic_island_floats_at_the_top() {
+        let sh = shared();
+        for (w, h) in [(1920.0, 1080.0), (1366.0, 768.0), (800.0, 600.0)] {
+            let (mut ctx, st) = with_island(w, h);
+            let v = islands(&st, &sh, &mut ctx, None);
+            let pill = v.iter().find(|i| i.0 == Island::Pill).unwrap().1;
+            assert_eq!(pill.y, MARGIN, "on {w}x{h}");
+            assert!((pill.cx() - w / 2.0).abs() <= 1.0, "{pill:?} on {w}x{h}");
+            assert_eq!(alone(&st, ctx, pill.w), pill.x);
+            for (i, r) in v.iter().filter(|i| i.0 != Island::Pill) {
+                assert!(r.y > h / 2.0, "{i:?} stays in the bar at the bottom: {r:?}");
+            }
+            // It opens downwards, and the bar does not move for it.
+            let open = islands(&st, &sh, &mut ctx, Some((Island::Pill, (456.0, 500.0))));
+            let grown = open.iter().find(|i| i.0 == Island::Pill).unwrap().1;
+            assert_eq!((grown.y, grown.w, grown.h), (MARGIN, 456.0, 500.0));
+            let rest = |v: &[(Island, Rect)]| v.iter().filter(|i| i.0 != Island::Pill).cloned().collect::<Vec<_>>();
+            assert_eq!(rest(open.as_slice()), rest(v.as_slice()));
+        }
+    }
+    #[test]
+    fn the_dynamic_island_is_only_for_a_bar_at_the_bottom() {
+        let sh = shared();
+        let (mut ctx, mut st) = with_island(1920.0, 1080.0);
+        let (mut same, mut plain) = screen(1920.0, 1080.0);
+        st.cfg.bar.edge = Edge::Top;
+        plain.cfg.bar.edge = Edge::Top;
+        assert_eq!(islands(&st, &sh, &mut ctx, None), islands(&plain, &sh, &mut same, None));
+    }
+    #[test]
+    fn what_opens_from_the_island_goes_below_it() {
+        let sh = shared();
+        let (mut ctx, st) = with_island(1920.0, 1080.0);
+        let v = islands(&st, &sh, &mut ctx, None);
+        let pill = v.iter().find(|i| i.0 == Island::Pill).unwrap().1;
+        let r = popover(&st, ctx, pill, (456.0, 500.0));
+        assert!(r.y >= pill.bottom() + 10.0, "{r:?} under {pill:?}");
+        let r = above(&st, ctx, pill, (200.0, 40.0), 9.0);
+        assert!(r.y >= pill.bottom(), "{r:?} under {pill:?}");
+        // What belongs to the bar still opens above it.
+        let status = v.iter().find(|i| i.0 == Island::Status).unwrap().1;
+        assert!(popover(&st, ctx, status, (384.0, 500.0)).bottom() <= status.y);
     }
     fn shared() -> Shared {
         Gfx::fonts().unwrap()
