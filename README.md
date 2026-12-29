@@ -13,12 +13,30 @@ What is different from Smooth 0.6.1:
   need some seconds to come back are waited for.
 - **From the coming 0.7 of the original:** the last missing icons on Windows 10, icons of Store apps without a coloured square, the strip for the
   bar that Explorer sometimes drops, and glass that stayed grey after a panel closed.
-- **Dynamic Island:** with the bar at the bottom, the pill floats at the top of the screen and opens downwards, after
-  [PixelPerch](https://github.com/Rover1218/PixelPerch) by Rover1218 (MIT). Settings → Bar → Dynamic Island turns it off.
+- **Dynamic Island:** with the bar at the bottom, the pill floats at the top of the main screen and opens downwards. The idea comes
+  from [PixelPerch](https://github.com/Rover1218/PixelPerch) by Rover1218 (MIT); none of its code is used. Under *Settings → Bar →
+  Position*:
+  - *Dynamic Island* puts the pill back on the bar.
+  - *Hide the Dynamic Island*: **Never**, **When idle** (the default) or **Always**. When idle, it leaves while nothing plays, no
+    notification, code or volume is on and no panel is open. Then it takes no clicks, so the tabs of a browser under it stay within
+    reach. Push the pointer against the top edge, where it sits, to call it back. **Always** keeps it out even for notifications;
+    the clock still opens the home panel.
+  - *Stays while music plays* decides whether music keeps it out while idle.
+- **Only apps on the other screens:** with a bar on every screen, the bars of the other screens show only their open apps, with no pill,
+  clock or widgets, so there is one Dynamic Island. What needs the pill opens on the main screen. A switch under *On every screen*
+  brings back the whole bar there, with the islands of each screen chosen one by one.
 - **No updates at all:** the code that asked GitHub for new versions and replaced the program is gone, because an official version
-  would take the place of this one.
+  would take the place of this one. New versions are built from this source by hand, and the release no longer posts to Discord.
 - **A button for every browser window,** if you want it: Chrome, Edge and the others no longer put all their windows behind one icon.
-- **Screens one by one:** choose the main screen, which screens have a bar, and which islands each of the others shows.
+- **Screens one by one:** choose the main screen and which screens have a bar.
+
+The branch `win11` has the same changes on top of the coming 0.7 of the original, for Windows 11.
+
+To build it: get [Rust](https://rustup.rs) and the Visual Studio C++ build tools, then run `cargo build --release`. The program is
+`target\release\smooth.exe`.
+
+In the original readme below, what is said about updates, about Smooth asking GitHub for new versions, and the Download link, is
+about the original and not about this version: this one never looks for a new version.
 
 Problems with this version belong here and not with the original project. Licence: GPL-3.0, as the original.
 
