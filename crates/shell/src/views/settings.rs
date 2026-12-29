@@ -411,6 +411,23 @@ fn bar(l: &mut List) {
     l.pick(tr("Place on the screen"), "", picks!(cfg.bar.edge, bar.edge; tr("Bottom") => Edge::Bottom, tr("Top") => Edge::Top));
     if cfg.bar.edge == Edge::Bottom {
         l.toggle(tr("Dynamic Island"), tr("The pill floats at the top of the screen and opens downwards"), cfg.bar.island, |c| c.bar.island ^= true);
+        if cfg.bar.island {
+            let (idle, gone) = (cfg.bar.island_idle && !cfg.bar.island_gone, cfg.bar.island_gone);
+            let hide = |idle: bool, gone: bool| -> Change {
+                Rc::new(move |c: &mut Config| {
+                    c.bar.island_idle = idle;
+                    c.bar.island_gone = gone;
+                })
+            };
+            l.pick(
+                tr("Hide the Dynamic Island"),
+                tr("When idle it comes back for notifications and the pointer at the top. Always: the clock still opens the home panel"),
+                &[(tr("Never"), !idle && !gone, hide(false, false)), (tr("When idle"), idle, hide(true, false)), (tr("Always"), gone, hide(false, true))],
+            );
+            if idle {
+                l.toggle(tr("Stays while music plays"), "", cfg.bar.island_music, |c| c.bar.island_music ^= true);
+            }
+        }
     }
     l.amount(tr("Distance from the edge"), &format!("{} px", cfg.bar.distance as u32), cfg.bar.distance / Bar::DISTANCE_MAX, Slide::Distance);
     l.toggle(tr("On every screen"), "", cfg.bar.all_screens, |c| c.bar.all_screens ^= true);
@@ -420,6 +437,7 @@ fn bar(l: &mut List) {
             tr("On the bar of each screen"),
             picks!(cfg.bar.apps_on, bar.apps_on; tr("All") => AppsOn::Everywhere, tr("All on main") => AppsOn::MainAndOwn, tr("Only its own") => AppsOn::Own),
         );
+        l.toggle(tr("Only apps on the other screens"), tr("No pill, clock or widgets there"), cfg.bar.others_apps_only, |c| c.bar.others_apps_only ^= true);
     }
     hiding(l, cfg.bar.hide, |h| Rc::new(move |c: &mut Config| c.bar.hide = h));
     if cfg.bar.hide == Hide::Never {

@@ -764,10 +764,12 @@ impl State {
     pub fn hide_on(&self, monitor: isize) -> Hide {
         self.cfg.bar.hide_on(self.key(monitor))
     }
-    /// The islands of a screen, from left to right.
+    /// The islands of a screen, from left to right. The other screens may have only their apps, and there is one Dynamic
+    /// Island, on the main screen.
     pub fn islands_on(&self, monitor: isize) -> impl Iterator<Item = Island> + '_ {
-        let key = self.key(monitor);
-        self.cfg.bar.islands().filter(move |i| self.cfg.bar.is_on(*i, key))
+        let (key, b, main) = (self.key(monitor), &self.cfg.bar, monitor == self.main);
+        let (apps, no_pill) = (!main && b.others_apps_only, !main && b.island_on_top());
+        b.islands().filter(move |i| b.is_on(*i, key) && (!apps || *i == Island::Apps) && !(no_pill && *i == Island::Pill))
     }
     /// The app buttons of one screen.
     pub fn tasks_on(&self, monitor: isize) -> Vec<Task> {
@@ -974,10 +976,18 @@ mod tests {
         st.displays = vec![display(1, "desk"), display(2, "tv")];
         st.cfg.bar.on_screen("tv", |s| (s.hide, s.without) = (Some(Hide::Always), vec![Island::Status]));
         st.only = Some("tv".into());
+        st.main = 1;
+        // Out of the box the other screen has only its apps, and the Dynamic Island stays on the main one.
+        assert_eq!(st.islands_on(2).collect::<Vec<_>>(), [Island::Apps]);
+        assert!(st.islands_on(1).any(|i| i == Island::Pill));
+        st.cfg.bar.others_apps_only = false;
+        assert!(!st.islands_on(2).any(|i| i == Island::Pill));
+        st.cfg.bar.island = false;
         assert_eq!((st.hide_on(1), st.hide_on(2), st.only().map(|d| d.monitor)), (Hide::Never, Hide::Always, Some(2)));
         assert_eq!((st.islands_on(1).count(), st.islands_on(2).count()), (7, 6));
         // Alone, a screen without a clock would be the only one there is.
         st.displays.remove(0);
+        st.main = 2;
         assert_eq!((st.hide_on(2), st.islands_on(2).count(), st.only()), (Hide::Never, 7, None));
     }
     #[test]

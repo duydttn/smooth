@@ -294,6 +294,14 @@ pub struct Bar {
     /// Dynamic Island: with the bar at the bottom, the pill leaves the bar and floats at the top of the screen, from where it
     /// opens downwards. After PixelPerch by Rover1218 (MIT).
     pub island: bool,
+    /// The Dynamic Island hides while it has nothing to show, and comes back for news and the pointer.
+    pub island_idle: bool,
+    /// While idle, music keeps the Dynamic Island out.
+    pub island_music: bool,
+    /// The Dynamic Island never shows, except as the panel it opens.
+    pub island_gone: bool,
+    /// The bars of the other screens show only the open apps: no pill, no clock, no widgets.
+    pub others_apps_only: bool,
     pub hide: Hide,
     /// A thin line stays at the edge while the bar is hidden.
     pub line: bool,
@@ -701,6 +709,10 @@ impl Default for Bar {
             apps_on: AppsOn::Everywhere,
             floating_panels: false,
             island: true,
+            island_idle: true,
+            island_music: true,
+            island_gone: false,
+            others_apps_only: true,
             hide: Hide::Never,
             line: false,
             reserve_space: true,

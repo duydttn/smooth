@@ -95,6 +95,8 @@ fn pin(desk: &ContainerVisual, edge: Edge, h: i32) -> Result<()> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Side {
     Here,
+    /// All of it but the Dynamic Island, which has nothing to say.
+    Bar,
     /// Only the pill, because it has something to say.
     Pill,
     /// Nothing of it, but there is a panel in the middle of the screen.
@@ -114,10 +116,13 @@ pub struct Scene {
     pub used: bool,
     pub middle: bool,
     pub news: bool,
+    /// The Dynamic Island has nothing to show, and keeps out of sight.
+    pub quiet: bool,
 }
 impl Side {
     pub fn of(s: Scene) -> Side {
         match s {
+            _ if (!s.away || s.revealed || s.used) && s.quiet => Side::Bar,
             _ if !s.away || s.revealed || s.used => Side::Here,
             _ if s.news => Side::Pill,
             _ if s.middle => Side::Panel,
@@ -127,9 +132,14 @@ impl Side {
     pub fn shows(self, i: Island) -> bool {
         match self {
             Side::Here => true,
+            Side::Bar => i != Island::Pill,
             Side::Pill => i == Island::Pill,
             Side::Panel | Side::Gone => false,
         }
+    }
+    /// The bar itself is on show, whether or not the Dynamic Island is.
+    pub fn whole(self) -> bool {
+        matches!(self, Side::Here | Side::Bar)
     }
 }
 
@@ -416,7 +426,7 @@ impl Overlay {
             Backing::Filled => self.filled,
             Backing::Always => !self.kept_off,
         };
-        wanted && self.side == Side::Here
+        wanted && self.side.whole()
     }
     /// All that is kept free for the bar, in pixels: exactly as high as `reserve` has it, or a line of the desktop would show.
     fn band_place(&self, st: &State) -> Rect {
@@ -473,7 +483,7 @@ impl Overlay {
                 self.hide_at = None;
             }
         }
-        if !wanted || self.side == Side::Here {
+        if !wanted || self.side.whole() {
             return self.line.as_ref().map_or(Ok(()), |l| l.0.hide(time));
         }
         // The island that would turn amber is away, so the line does.
@@ -848,7 +858,7 @@ impl Overlay {
     fn mask(&mut self, st: &State) {
         let k = self.scale;
         let mut v: Vec<_> = vec![];
-        if self.side != Side::Here && !self.kept_off {
+        if !self.side.whole() && !self.kept_off {
             // A thread at the edge brings the bar back.
             let strip = self.strip();
             let y = if st.cfg.bar.edge == Edge::Bottom { self.m.h - strip } else { 0 };
@@ -1086,12 +1096,12 @@ impl Overlay {
     }
     /// Is this place along the desktop in a corner that was left? A bar that is out has all of its edge.
     pub fn spares(&self, x: i32) -> bool {
-        self.side != Side::Here && x >= self.m.x + self.m.w - self.spared
+        !self.side.whole() && x >= self.m.x + self.m.w - self.spared
     }
     /// The pointer touches the edge where the bar is hidden: answer at once.
     pub fn touched(&mut self, st: &State, motion: Motion, x: f32) {
         let time = motion.bloom();
-        if time.is_zero() || self.side == Side::Here {
+        if time.is_zero() || self.side.whole() {
             return;
         }
         // With a line there the window is up anyway, and stays.
@@ -1390,5 +1400,10 @@ mod tests {
         assert_eq!(Side::of(Scene { news: true, middle: true, ..away }), Side::Pill);
         assert_eq!(Side::of(Scene { middle: true, ..away }), Side::Panel);
         assert!(Side::Pill.shows(Island::Pill) && !Side::Pill.shows(Island::Apps));
+        // A Dynamic Island with nothing to say leaves the rest of the bar where it is.
+        assert_eq!(Side::of(Scene { quiet: true, ..Default::default() }), Side::Bar);
+        assert_eq!(Side::of(Scene { quiet: true, revealed: true, ..away }), Side::Bar);
+        assert_eq!(Side::of(Scene { quiet: true, ..away }), Side::Gone);
+        assert!(Side::Bar.whole() && Side::Bar.shows(Island::Apps) && !Side::Bar.shows(Island::Pill));
     }
 }
