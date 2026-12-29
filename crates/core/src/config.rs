@@ -188,6 +188,15 @@ pub struct Bar {
     pub all_screens: bool,
     /// Only with a bar on every screen.
     pub apps_on: AppsOn,
+    /// The screen that counts as the main one, by the name Windows gives it (`\\.\DISPLAY2`). Empty, or one that is
+    /// not there: the one Windows calls the main one.
+    pub main_screen: String,
+    /// Screens without a bar, by name, while there is one on every screen. The main one always has one.
+    pub screens_off: Vec<String>,
+    /// Islands left out on a screen, by its name. The pill, the apps and the clock stay.
+    pub islands_off: BTreeMap<String, Vec<Island>>,
+    /// Each window of a browser has a button of its own.
+    pub split_browsers: bool,
     /// Open panels beside the bar without moving its islands.
     pub floating_panels: bool,
     pub hide: Hide,
@@ -218,6 +227,48 @@ impl Bar {
                 let at = self.order.iter().position(|i| *i == Island::Status).unwrap_or(0);
                 self.order.insert(at, Island::Tray);
             }
+        }
+    }
+}
+
+/// One screen, as far as the settings are concerned: its name, and whether Windows calls it the main one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Screen<'a> {
+    pub name: &'a str,
+    pub primary: bool,
+}
+
+impl Bar {
+    /// The screens in the order in which they get a bar, the main one first, and which of them have one.
+    /// `screens` are as Windows lists them, its main one first.
+    pub fn screens<'a>(&self, screens: &[Screen<'a>]) -> Vec<(Screen<'a>, bool)> {
+        let mut v: Vec<Screen> = screens.to_vec();
+        if let Some(i) = v.iter().position(|s| s.name == self.main_screen) {
+            let main = v.remove(i);
+            v.insert(0, main);
+        }
+        v.into_iter().enumerate().map(|(i, s)| (s, i == 0 || self.all_screens && !self.screens_off.iter().any(|o| o == s.name))).collect()
+    }
+    /// The islands of the bar on screen `name`, in their order.
+    pub fn islands_on(&self, name: &str) -> Vec<Island> {
+        let off = self.islands_off.get(name).map_or(&[][..], |v| v.as_slice());
+        self.order.iter().copied().filter(|i| i.fixed() || !off.contains(i)).collect()
+    }
+    /// Show or leave out an island on one screen.
+    pub fn toggle_island_on(&mut self, name: &str, i: Island) {
+        let off = self.islands_off.entry(name.to_owned()).or_default();
+        if off.contains(&i) {
+            off.retain(|x| *x != i);
+        } else {
+            off.push(i);
+        }
+        self.islands_off.retain(|_, v| !v.is_empty());
+    }
+    pub fn toggle_screen(&mut self, name: &str) {
+        if self.screens_off.iter().any(|s| s == name) {
+            self.screens_off.retain(|s| s != name);
+        } else {
+            self.screens_off.push(name.to_owned());
         }
     }
 }
@@ -343,6 +394,10 @@ impl Default for Bar {
             order: vec![Disk, Memory, Cpu, Status, Pill, Apps, Ai],
             all_screens: true,
             apps_on: AppsOn::Everywhere,
+            main_screen: String::new(),
+            screens_off: vec![],
+            islands_off: BTreeMap::new(),
+            split_browsers: false,
             floating_panels: false,
             hide: Hide::Never,
             reserve_space: true,
@@ -455,6 +510,11 @@ impl Config {
                 self.bar.order.insert(at.min(self.bar.order.len()), must);
             }
         }
+        for off in self.bar.islands_off.values_mut() {
+            let mut seen = std::collections::HashSet::new();
+            off.retain(|i| !i.fixed() && seen.insert(*i));
+        }
+        self.bar.islands_off.retain(|_, v| !v.is_empty());
         self.look.tint = if self.look.tint.is_finite() { self.look.tint.clamp(0.3, 0.95) } else { 0.62 };
         self.bar.icon_size = if self.bar.icon_size.is_finite() { self.bar.icon_size.clamp(Bar::ICON_SIZE_MIN, Bar::ICON_SIZE_MAX).round() } else { 26.0 };
         if !matches!(self.look.accent.as_str(), "" | "windows") && Color::parse(&self.look.accent).is_none() {
@@ -519,6 +579,44 @@ mod tests {
         c.bar.toggle_tray_pin("app:chat:1");
         assert_eq!(c.bar.order.last(), Some(&Island::Tray));
         assert_eq!(c.bar.order.iter().filter(|i| **i == Island::Tray).count(), 1);
+    }
+    #[test]
+    fn screens_have_a_bar_of_their_own_choosing() {
+        let s = |name, primary| Screen { name, primary };
+        let all = [s(r"\\.\DISPLAY1", true), s(r"\\.\DISPLAY2", false), s(r"\\.\DISPLAY3", false)];
+        let names = |b: &Bar| b.screens(&all).iter().map(|(s, on)| format!("{}{}", &s.name[11..], if *on { "+" } else { "-" })).collect::<String>();
+        let mut b = Bar::default();
+        assert_eq!(names(&b), "1+2+3+");
+        b.main_screen = r"\\.\DISPLAY3".into();
+        b.toggle_screen(r"\\.\DISPLAY2");
+        assert_eq!(names(&b), "3+1+2-");
+        // The main one keeps its bar whatever the list says.
+        b.toggle_screen(r"\\.\DISPLAY3");
+        assert_eq!(names(&b), "3+1+2-");
+        b.all_screens = false;
+        assert_eq!(names(&b), "3+1-2-");
+        // A screen that has gone away leaves the one Windows chose.
+        b.main_screen = r"\\.\DISPLAY9".into();
+        assert_eq!(names(&b), "1+2-3-");
+        b.toggle_screen(r"\\.\DISPLAY2");
+        assert_eq!(b.screens_off, [r"\\.\DISPLAY3"]);
+    }
+    #[test]
+    fn a_screen_can_leave_islands_out() {
+        let mut c = Config::default();
+        let second = r"\\.\DISPLAY2";
+        c.bar.toggle_island_on(second, Island::Cpu);
+        c.bar.toggle_island_on(second, Island::Disk);
+        assert_eq!(c.bar.islands_on(second), [Island::Memory, Island::Status, Island::Pill, Island::Apps, Island::Ai]);
+        assert_eq!(c.bar.islands_on(r"\\.\DISPLAY1"), c.bar.order);
+        assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);
+        c.bar.toggle_island_on(second, Island::Cpu);
+        c.bar.toggle_island_on(second, Island::Disk);
+        assert!(c.bar.islands_off.is_empty());
+        // What must stay, stays.
+        let c = Config::parse("[bar.islands_off]\n'\\\\.\\DISPLAY2' = [\"pill\", \"cpu\", \"cpu\"]\n");
+        assert_eq!(c.bar.islands_off.get(second).map(Vec::as_slice), Some(&[Island::Cpu][..]));
+        assert!(!c.bar.split_browsers && c.bar.main_screen.is_empty());
     }
     #[test]
     fn languages_round_trip() {

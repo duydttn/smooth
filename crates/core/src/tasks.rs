@@ -10,7 +10,53 @@ pub struct Task {
     pub pinned: bool,
 }
 
-/// `order` is the user's arrangement and survives between calls; new apps go to its end.
+/// Between the app and the window in the id of a button that stands for one window of an app. No path and no
+/// app id has it.
+const APART: char = '\u{1f}';
+
+/// The id of the button of window `h` of an app that has a button for each window.
+pub fn apart_id(app: &str, h: isize) -> String {
+    format!("{app}{APART}{h}")
+}
+/// The app a button belongs to: itself, or the app of the window it stands for.
+pub fn base(id: &str) -> &str {
+    id.split_once(APART).map_or(id, |(app, _)| app)
+}
+/// Whether the button stands for one window of an app that has more than one button.
+pub fn is_apart(id: &str) -> bool {
+    id.contains(APART)
+}
+
+/// Browsers, by the name of their program. Each of their windows is a task of its own, like a document.
+const BROWSERS: &[&str] = &["chrome", "msedge", "brave", "vivaldi", "opera", "firefox", "browser", "chromium", "thorium", "librewolf", "waterfox", "floorp", "yandex", "coccoc"];
+
+/// Is it a window of a browser itself? An app that a browser shows in a window of its own, such as an installed web page,
+/// says so by an id of its own and stays one app.
+pub fn browser_window(aumid: &str, exe: &str) -> bool {
+    let name = exe.rsplit('\\').next().unwrap_or(exe).to_lowercase();
+    let name = name.strip_suffix(".exe").unwrap_or(&name);
+    BROWSERS.contains(&name) && !aumid.contains("_crx_")
+}
+
+/// Gives each window for which `apart` says so a button of its own. `windows` are `(window, app id)`, front to back.
+/// `kept` remembers what each window was given, so that buttons do not change hands when another window comes
+/// forward. The window that has had it longest keeps the id of the app itself, so that a pin stands for it.
+pub fn split(windows: &mut [(isize, String)], apart: impl Fn(isize) -> bool, kept: &mut std::collections::HashMap<isize, String>) {
+    kept.retain(|h, id| windows.iter().any(|(w, app)| w == h && base(id) == app && apart(*w)));
+    // The app's own id is taken by whoever kept it.
+    let mut taken: std::collections::HashSet<String> = kept.values().filter(|id| !is_apart(id)).cloned().collect();
+    // The windows at the back have been there longest, as far as anybody can tell.
+    for (h, id) in windows.iter_mut().rev() {
+        if !apart(*h) {
+            continue;
+        }
+        let given = kept.entry(*h).or_insert_with(|| if taken.insert(id.clone()) { id.clone() } else { apart_id(id, *h) });
+        id.clone_from(given);
+    }
+}
+
+/// `order` is the user's arrangement and survives between calls; new apps go to its end, and a new window of an
+/// app with a button for each window next to the others of that app.
 /// `windows` are `(window, app id)`, front to back.
 pub fn arrange(order: &mut Vec<String>, pins: &[String], windows: &[(isize, String)], hidden: &[String]) -> Vec<Task> {
     let mut seen = std::collections::HashSet::new();
@@ -26,10 +72,18 @@ pub fn arrange(order: &mut Vec<String>, pins: &[String], windows: &[(isize, Stri
     // Older windows are at the back.
     for (_, id) in windows.iter().rev() {
         if !order.contains(id) {
-            order.push(id.clone());
+            let near = if is_apart(id) { order.iter().rposition(|o| base(o) == base(id)) } else { None };
+            match near {
+                Some(i) => order.insert(i + 1, id.clone()),
+                None => order.push(id.clone()),
+            }
         }
     }
-    order.iter().filter(|id| !hidden.contains(id)).map(|id| Task { id: id.clone(), windows: windows.iter().filter(|w| w.1 == *id).map(|w| w.0).collect(), pinned: pins.contains(id) }).collect()
+    order
+        .iter()
+        .filter(|id| !hidden.iter().any(|h| h == base(id)))
+        .map(|id| Task { id: id.clone(), windows: windows.iter().filter(|w| w.1 == *id).map(|w| w.0).collect(), pinned: pins.contains(id) })
+        .collect()
 }
 
 /// Apps that had no window and have one now.
@@ -264,6 +318,53 @@ mod tests {
         let t = arrange(&mut o, &s(&["a", "c", "b"]), &w[..2], &[]);
         assert_eq!(ids(&t), "xacb");
         assert_eq!(ids(&arrange(&mut o, &s(&["a"]), &w, &s(&["x"]))), "aby");
+    }
+    #[test]
+    fn browsers_are_told_by_their_program() {
+        assert!(browser_window("", r"C:\Program Files\Google\Chrome\Application\chrome.exe"));
+        assert!(browser_window("Chrome.UserData.Profile1", r"C:\P\Google\Chrome\Application\CHROME.EXE"));
+        assert!(browser_window("MSEdge", r"C:\P\Microsoft\Edge\Application\msedge.exe"));
+        assert!(browser_window("", r"C:\Users\a\AppData\Local\CocCoc\Browser\Application\browser.exe"));
+        assert!(!browser_window("Chrome._crx_abcdef", r"C:\P\Google\Chrome\Application\chrome.exe"), "an installed web page");
+        assert!(!browser_window("", r"C:\Windows\explorer.exe"));
+        assert!(!browser_window("", ""));
+    }
+    #[test]
+    fn each_window_of_a_browser_has_a_button() {
+        use std::collections::HashMap;
+        let browser = |h: isize| h < 10;
+        let mut kept = HashMap::new();
+        // Front to back: 3 is the newest, 1 the oldest.
+        let mut w = vec![(3, "b".to_string()), (20, "x".into()), (2, "b".into()), (1, "b".into())];
+        split(&mut w, browser, &mut kept);
+        assert_eq!(w, [(3, apart_id("b", 3)), (20, "x".into()), (2, apart_id("b", 2)), (1, "b".into())]);
+        assert!(w.iter().all(|(_, id)| base(id) == "b" || id == "x"));
+        // Another window comes forward: nobody changes buttons.
+        let mut again = vec![(1, "b".to_string()), (2, "b".into()), (3, "b".into()), (20, "x".into())];
+        split(&mut again, browser, &mut kept);
+        assert_eq!(again, [(1, "b".to_string()), (2, apart_id("b", 2)), (3, apart_id("b", 3)), (20, "x".into())]);
+        // The oldest is closed; the others keep theirs, and the next new one takes the app's own id.
+        let mut after = vec![(4, "b".to_string()), (2, "b".into()), (3, "b".into())];
+        split(&mut after, browser, &mut kept);
+        assert_eq!(after, [(4, "b".to_string()), (2, apart_id("b", 2)), (3, apart_id("b", 3))]);
+        // Switched off: everything goes back together.
+        let mut off = after.iter().map(|(h, _)| (*h, "b".to_string())).collect::<Vec<_>>();
+        split(&mut off, |_| false, &mut kept);
+        assert!(off.iter().all(|(_, id)| id == "b") && kept.is_empty());
+    }
+    #[test]
+    fn a_new_window_of_a_browser_goes_next_to_the_others() {
+        let mut o = vec![];
+        let w = [(1, "b".to_string()), (2, "x".into())];
+        assert_eq!(ids(&arrange(&mut o, &s(&["p"]), &w, &[])), "pxb");
+        let w = [(3, apart_id("b", 3)), (1, "b".to_string()), (2, "x".into())];
+        let t = arrange(&mut o, &s(&["p"]), &w, &[]);
+        assert_eq!(t.iter().map(|t| t.id.clone()).collect::<Vec<_>>(), ["p".to_string(), "x".into(), "b".into(), apart_id("b", 3)]);
+        assert_eq!((t[3].windows.as_slice(), t[3].pinned), (&[3][..], false));
+        // Hiding the browser hides all of its windows.
+        assert_eq!(ids(&arrange(&mut o, &s(&["p"]), &w, &s(&["b"]))), "px");
+        assert_eq!(base(&apart_id(r"C:\B\b.exe", 7)), r"C:\B\b.exe");
+        assert!(!is_apart("b") && is_apart(&apart_id("b", 1)));
     }
     #[test]
     fn a_screen_with_only_its_own_windows() {

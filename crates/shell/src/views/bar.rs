@@ -471,7 +471,7 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
     let n = tasks.len().min(ctx.apps);
     for t in &tasks[..n] {
         f.add(SLOT, |ui, r| {
-            let name = st.app_name(&t.id);
+            let name = st.task_name(t);
             let on = t.windows.contains(&st.active);
             let alert = st.alert(t);
             let open = if t.windows.is_empty() { String::new() } else { format!(", {}", plural(t.windows.len() as u64, "window", "windows")) };
@@ -481,10 +481,11 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
             s.drag = Some(t.id.clone());
             s.pic = s.drag.clone();
             let icon = rect(r.cx() - icon / 2.0, r.cy() - icon / 2.0 - 1.0, icon, icon);
-            let key = st.cfg.bar.icons.get(&t.id).unwrap_or(&t.id);
+            let app = smooth_core::tasks::base(&t.id);
+            let key = st.cfg.bar.icons.get(app).map_or(app, String::as_str);
             let draw = match ui.st.icon(key) {
                 Some(b) => Drawn::Icon(b, 1.0),
-                None => Drawn::Letter(name),
+                None => Drawn::Letter(st.app_name(app)),
             };
             ui.out.sprites.push(Sprite { key: t.id.clone(), r: icon, draw, magnify: true });
             if !t.windows.is_empty() {

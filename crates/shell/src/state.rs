@@ -432,6 +432,8 @@ pub struct State {
     pub monitor: isize,
     /// The main one of the screens with a bar.
     pub main: isize,
+    /// Every screen there is, with a bar or without, as Windows lists them.
+    pub displays: Vec<os::util::Monitor>,
     pub claude_ready: bool,
     pub autostart: bool,
 }
@@ -512,6 +514,7 @@ impl State {
             switch: vec![],
             monitor: 0,
             main: 0,
+            displays: vec![],
             claude_ready: false,
             autostart: false,
         }
@@ -541,6 +544,8 @@ impl State {
     }
     /// The picture for an app or file, or nothing yet; a missing one is asked for.
     pub fn icon(&self, key: &str) -> Option<Rc<Bitmap>> {
+        // A button for one window of an app shows the app.
+        let key = smooth_core::tasks::base(key);
         let icons = self.icons.borrow();
         match icons.get(key) {
             Some(i) => i.clone(),
@@ -558,16 +563,38 @@ impl State {
         app.or_else(|| self.apps.iter().find(|a| !name.is_empty() && a.name == *name)).map_or(id, |a| &a.id).clone()
     }
     pub fn app_name(&self, id: &str) -> String {
+        let id = smooth_core::tasks::base(id);
         if let Some(a) = self.app(id) {
             return a.name.clone();
         }
         self.names.get(id).cloned().unwrap_or_else(|| os::util::file_stem(id))
     }
     pub fn app(&self, id: &str) -> Option<&os::apps::App> {
+        let id = smooth_core::tasks::base(id);
         self.apps.iter().find(|a| a.id == id)
+    }
+    /// What a button is called: its app, or for one that stands for a single window of an app, that window.
+    pub fn task_name(&self, t: &Task) -> String {
+        let title = smooth_core::tasks::is_apart(&t.id) || self.cfg.bar.split_browsers && t.windows.len() == 1 && self.apart(t.windows[0]);
+        match t.windows.first().and_then(|h| self.wins.iter().find(|w| w.hwnd == *h)).filter(|_| title) {
+            Some(w) => w.title.clone(),
+            None => self.app_name(&t.id),
+        }
+    }
+    /// Whether this window of a browser has a button of its own.
+    fn apart(&self, h: isize) -> bool {
+        self.wins.iter().any(|w| w.hwnd == h && smooth_core::tasks::browser_window(&w.aumid, &w.exe))
     }
     pub fn pins(&self) -> &[String] {
         self.cfg.bar.pins.as_deref().unwrap_or(&self.taskbar_pins)
+    }
+    /// The name Windows gives a screen (`\\.\DISPLAY2`), by which the settings know it.
+    pub fn screen_name(&self, monitor: isize) -> &str {
+        self.displays.iter().find(|d| d.id == monitor).map_or("", |d| d.name.as_str())
+    }
+    /// The islands of the bar of one screen, in their order.
+    pub fn islands_on(&self, monitor: isize) -> Vec<Island> {
+        self.cfg.bar.islands_on(self.screen_name(monitor))
     }
     /// Whether the bar of a screen leaves out what is on the others.
     fn own_only(&self, monitor: isize) -> bool {
@@ -634,7 +661,8 @@ impl State {
     }
     /// Does a program want the user?
     pub fn alert(&self, t: &Task) -> bool {
-        t.windows.iter().any(|w| self.attention.contains(w)) || !t.windows.is_empty() && self.t3().is_some_and(|a| a.id == t.id) && self.agents.iter().flatten().any(|a| a.phase.waits())
+        t.windows.iter().any(|w| self.attention.contains(w))
+            || !t.windows.is_empty() && self.t3().is_some_and(|a| a.id == smooth_core::tasks::base(&t.id)) && self.agents.iter().flatten().any(|a| a.phase.waits())
     }
     /// The first event starting within the hour, own ones included.
     fn next_event(&self) -> Option<(i64, &str)> {

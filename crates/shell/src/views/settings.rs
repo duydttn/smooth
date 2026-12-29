@@ -195,6 +195,43 @@ pub fn island_name(i: Island) -> &'static str {
     }
 }
 
+/// Which screen is the main one, which of the others have a bar, and which islands each of those shows.
+fn screens(l: &mut List, st: &State) {
+    let cfg = &st.cfg;
+    if st.displays.len() < 2 {
+        return;
+    }
+    let list: Vec<Screen> = st.displays.iter().map(|m| Screen { name: &m.name, primary: m.primary }).collect();
+    let chosen = cfg.bar.screens(&list);
+    let main = chosen.first().map_or("", |(s, _)| s.name);
+    // Numbered as Windows lists them, so a number stays with its screen when another one becomes the main one.
+    let number = |name: &str| st.displays.iter().position(|m| m.name == name).map_or(0, |i| i + 1);
+    l.section(tr("Screens"));
+    let mut items = vec![];
+    for m in &st.displays {
+        let name = m.name.clone();
+        items.push((number(&m.name).to_string(), m.name == main, Act::Set(Rc::new(move |c: &mut Config| c.bar.main_screen.clone_from(&name)))));
+    }
+    l.choose(tr("Main screen"), tr("Always has the bar and keeps the pins"), &items);
+    if !cfg.bar.all_screens {
+        return;
+    }
+    for (s, on) in chosen.iter().skip(1) {
+        let title = format!("{} {}", tr("Screen"), number(s.name));
+        let size = st.displays.iter().find(|m| m.name == s.name).map_or(String::new(), |m| format!("{} × {}", m.w, m.h));
+        let name = s.name.to_string();
+        l.switch(&title, &size, *on, Act::Set(Rc::new(move |c: &mut Config| c.bar.toggle_screen(&name))));
+        if !*on {
+            continue;
+        }
+        for i in cfg.bar.order.iter().copied().filter(|i| !i.fixed()) {
+            let shown = cfg.bar.islands_on(s.name).contains(&i);
+            let name = s.name.to_string();
+            l.switch(island_name(i), &title, shown, Act::Set(Rc::new(move |c: &mut Config| c.bar.toggle_island_on(&name, i))));
+        }
+    }
+}
+
 fn rows(l: &mut List, p: Page) {
     let st = l.ui.st;
     let cfg = &st.cfg;
@@ -248,6 +285,7 @@ fn rows(l: &mut List, p: Page) {
                     picks!(cfg.bar.apps_on, bar.apps_on; tr("All") => AppsOn::Everywhere, tr("All on main") => AppsOn::MainAndOwn, tr("Only its own") => AppsOn::Own),
                 );
             }
+            screens(l, st);
             l.toggle(tr("Floating panels"), tr("Open panels without moving the icons on the bar"), cfg.bar.floating_panels, |c| c.bar.floating_panels ^= true);
             l.pick(
                 tr("Hide by itself"),
@@ -279,6 +317,7 @@ fn rows(l: &mut List, p: Page) {
                 let color = l.ui.c.text;
                 l.ui.right(&format!("{} px", size as u32), rect(q.right() - 58.0, q.y, 58.0, q.h), 12.5, 400, color);
             }
+            l.toggle(tr("Each browser window apart"), tr("Chrome, Edge and other browsers get a button for every window"), cfg.bar.split_browsers, |c| c.bar.split_browsers ^= true);
             l.toggle(tr("Magnify icons"), "", cfg.bar.magnify, |c| c.bar.magnify ^= true);
             l.toggle(tr("Show names while pointing"), "", cfg.bar.labels, |c| c.bar.labels ^= true);
             for id in &cfg.bar.hidden_apps {

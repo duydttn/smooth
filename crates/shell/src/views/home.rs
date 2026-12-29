@@ -132,9 +132,15 @@ fn player_target(st: &State, source: &str) -> Option<Act> {
     if source.is_empty() {
         return None;
     }
-    let windows = st.wins.iter().filter_map(|w| Some((st.owner.get(&w.hwnd)?.as_str(), w.aumid.as_str(), w.exe.as_str())));
+    let windows = st.wins.iter().filter_map(|w| Some((smooth_core::tasks::base(st.owner.get(&w.hwnd)?), w.aumid.as_str(), w.exe.as_str())));
     if let Some(id) = smooth_core::tasks::media_owner(source, windows) {
-        return Some(Act::App(id.to_owned()));
+        // A browser whose windows each have a button may have none left under its own name.
+        let own = st.tasks.iter().any(|t| t.id == id && !t.windows.is_empty());
+        let other = st.wins.iter().find(|w| st.owner.get(&w.hwnd).is_some_and(|o| smooth_core::tasks::base(o) == id));
+        return Some(match other.filter(|_| !own) {
+            Some(w) => Act::Window(w.hwnd),
+            None => Act::App(id.to_owned()),
+        });
     }
     let apps: Vec<(&str, &str)> = st.apps.iter().map(|a| (a.id.as_str(), a.target.as_str())).collect();
     let idx = smooth_core::tasks::match_app(source, source, &apps)?;

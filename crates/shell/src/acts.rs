@@ -43,6 +43,23 @@ fn brings_nothing(a: &Act) -> bool {
     )
 }
 
+/// What is done to an app and not to one of its windows goes to the app, also from a button that stands for one window.
+fn to_app(a: Act) -> Act {
+    let app = |id: String| if smooth_core::tasks::is_apart(&id) { smooth_core::tasks::base(&id).to_string() } else { id };
+    match a {
+        Act::Launch(id) => Act::Launch(app(id)),
+        Act::Admin(id) => Act::Admin(app(id)),
+        Act::NewWindow(id) => Act::NewWindow(app(id)),
+        Act::Pin(id) => Act::Pin(app(id)),
+        Act::Unpin(id) => Act::Unpin(app(id)),
+        Act::HideApp(id) => Act::HideApp(app(id)),
+        Act::ChooseIcon(id) => Act::ChooseIcon(app(id)),
+        Act::ResetIcon(id) => Act::ResetIcon(app(id)),
+        Act::Uninstall(id) => Act::Uninstall(app(id)),
+        a => a,
+    }
+}
+
 impl App {
     pub fn show_desktop(&mut self) {
         self.close(false);
@@ -51,6 +68,7 @@ impl App {
         }
     }
     pub fn act(&mut self, a: Act, at: At) {
+        let a = to_app(a);
         // A menu is gone once something was chosen from it.
         let chosen = at.slot == Slot::Menu;
         if chosen {
@@ -485,7 +503,8 @@ impl App {
     /// A click on something an app said: bring it forward. Unlike a click on its icon, this never puts it away.
     fn show(&mut self, id: &str) {
         // On whatever screen it is.
-        let all: Vec<isize> = self.st.wins.iter().filter(|w| self.st.owner.get(&w.hwnd).is_some_and(|o| o == id)).map(|w| w.hwnd).collect();
+        // Whatever button they have: the app said it, not one of its windows.
+        let all: Vec<isize> = self.st.wins.iter().filter(|w| self.st.owner.get(&w.hwnd).is_some_and(|o| smooth_core::tasks::base(o) == id)).map(|w| w.hwnd).collect();
         let Some(w) = smooth_core::tasks::to_show(&all, self.st.active) else {
             return self.launch(id.to_string(), false);
         };

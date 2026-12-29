@@ -146,7 +146,7 @@ pub fn draw(ui: &mut Ui, w: &What) {
             let rest = &tasks[ui.ctx.apps.min(tasks.len())..];
             for (n, t) in rest.iter().enumerate() {
                 let r = rect(12.0 + (n % 5) as f32 * 84.0, 12.0 + (n / 5) as f32 * 86.0, 84.0, 86.0).inset(2.0, 2.0);
-                let name = st.app_name(&t.id);
+                let name = st.task_name(t);
                 let s = ui.spot(r, &name, 14.0, Act::App(t.id.clone()));
                 s.alt = Act::Open(What::Menu(Menu::App(t.id.clone())));
                 ui.picture(&IconRef::App(t.id.clone()), rect(r.cx() - 18.0, r.y + 12.0, 36.0, 36.0));
@@ -456,7 +456,9 @@ fn preview_player<'a>(st: &'a State, id: &str) -> Option<&'a Player> {
     if !st.cfg.home.media || st.players.is_empty() {
         return None;
     }
-    let windows = st.wins.iter().filter_map(|w| Some((st.owner.get(&w.hwnd)?.as_str(), w.aumid.as_str(), w.exe.as_str())));
+    // A player belongs to an app, not to one of the buttons of its windows.
+    let windows = st.wins.iter().filter_map(|w| Some((smooth_core::tasks::base(st.owner.get(&w.hwnd)?), w.aumid.as_str(), w.exe.as_str())));
+    let id = smooth_core::tasks::base(id);
     let mut matches = st.players.iter().filter(|p| smooth_core::tasks::media_owner(&p.app, windows.clone()) == Some(id));
     let p = matches.next()?;
     (matches.next().is_none() && (p.can_prev || p.can_play_pause || p.can_next)).then_some(p)

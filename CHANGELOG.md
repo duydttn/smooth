@@ -3,6 +3,16 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## Unreleased (win10)
+
+### New
+
+
+- Each window of Chrome, Edge and other browsers can have a button of its own on the bar, named after the window (Settings → Bar → Apps).
+  The window that has been open longest keeps the browser's pin.
+- With more than one screen, Settings → Bar → Screens chooses the main one, which screens have a bar, and which islands each of the
+  others shows.
+
 ## 0.6.1-win10.1
 
 An unofficial version for Windows 10, made from 0.6.1.

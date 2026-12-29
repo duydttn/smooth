@@ -11,7 +11,7 @@ use crate::win::{self, Call, Ev};
 use smooth_compose::{Bitmap, Gfx};
 use smooth_core::agents::{Agent, Phase};
 use smooth_core::color::{Color, Palette};
-use smooth_core::config::{Agents, Config, DiskShows, Edge, Glass, Hide, Island, MotionSpeed, MotionStyle, Seat, Theme};
+use smooth_core::config::{Agents, Config, DiskShows, Edge, Glass, Hide, Island, MotionSpeed, MotionStyle, Screen, Seat, Theme};
 use smooth_core::edit::TextBox;
 use smooth_core::i18n::tr;
 use smooth_core::release::{Memory, News, Version};
@@ -253,6 +253,8 @@ pub struct App {
     memory: Memory,
     /// The pins the order of the apps was made for.
     pins_were: Vec<String>,
+    /// Which button each window of a browser was given, while they each have one.
+    apart: HashMap<isize, String>,
     quit: bool,
 }
 
@@ -353,6 +355,7 @@ impl App {
             apps_again: vec![],
             memory: store::load(&crate::update::memory_file()),
             pins_were: vec![],
+            apart: HashMap::new(),
             quit: false,
         };
         a.tidy();
@@ -946,7 +949,8 @@ impl App {
             self.st.attention.remove(&h);
             self.dirty |= topic::APPS;
         }
-        self.used.0 = self.st.owner.get(&h).cloned().unwrap_or_default();
+        // Time is counted for the app, whichever of its buttons a window has.
+        self.used.0 = self.st.owner.get(&h).map_or(String::new(), |o| smooth_core::tasks::base(o).to_string());
     }
 
     pub fn message(&mut self, m: Msg) {
@@ -1259,11 +1263,16 @@ impl App {
         jobs::wallpaper(&self.link, main, v);
     }
 
-    fn monitors(&self) -> Vec<util::Monitor> {
+    /// The screens that get a bar, the main one first. Also notes down every screen there is, for the settings.
+    fn monitors(&mut self) -> Vec<util::Monitor> {
         let all = util::monitors();
+        self.st.displays.clone_from(&all);
         match self.run.screens {
-            0 if self.st.cfg.bar.all_screens => all,
-            0 => all.into_iter().take(1).collect(),
+            0 => {
+                let list: Vec<Screen> = all.iter().map(|m| Screen { name: &m.name, primary: m.primary }).collect();
+                let chosen = self.st.cfg.bar.screens(&list);
+                chosen.iter().filter(|(_, on)| *on).filter_map(|(s, _)| all.iter().find(|m| m.name == s.name).cloned()).collect()
+            }
             bits => all.into_iter().enumerate().filter(|(n, _)| bits >> n & 1 == 1).map(|m| m.1).collect(),
         }
     }
@@ -1459,7 +1468,14 @@ impl App {
             });
             owner.insert(w.hwnd, id);
         }
-        let pairs: Vec<(isize, String)> = list.iter().map(|w| (w.hwnd, owner[&w.hwnd].clone())).collect();
+        let mut pairs: Vec<(isize, String)> = list.iter().map(|w| (w.hwnd, owner[&w.hwnd].clone())).collect();
+        let split = st.cfg.bar.split_browsers;
+        let apart = |h: isize| split && list.iter().any(|w| w.hwnd == h && smooth_core::tasks::browser_window(&w.aumid, &w.exe));
+        smooth_core::tasks::split(&mut pairs, apart, &mut self.apart);
+        // From here on a window belongs to its own button.
+        for (h, id) in &pairs {
+            owner.insert(*h, id.clone());
+        }
         let pins = st.pins().to_vec();
         if st.cfg.bar.pins.is_none() && self.pins_were != pins {
             // The taskbar's pins arrive after the first look at the windows, and again with better ids. An arrangement
@@ -1468,15 +1484,18 @@ impl App {
             self.pins_were.clone_from(&pins);
         }
         let tasks = smooth_core::tasks::arrange(&mut st.order, &pins, &pairs, &st.cfg.bar.hidden_apps);
-        for id in owner.values() {
-            if id.contains(":\\") && !st.apps.iter().any(|a| a.id == *id) && !st.names.contains_key(id) {
-                st.names.insert(id.clone(), util::file_stem(id));
-                jobs::describe(&self.link, id.clone());
+        for id in owner.values().map(|o| smooth_core::tasks::base(o)) {
+            if id.contains(":\\") && !st.apps.iter().any(|a| a.id == id) && !st.names.contains_key(id) {
+                st.names.insert(id.to_string(), util::file_stem(id));
+                jobs::describe(&self.link, id.to_string());
             }
         }
-        for t in smooth_core::tasks::opened(&st.tasks, &tasks).filter(|t| t.id.contains(":\\") && st.icons.borrow().contains_key(&t.id)) {
-            // Its picture was looked for while there was no window to ask.
-            self.to.loader.load(t.id.clone(), t.windows.first().copied());
+        for t in smooth_core::tasks::opened(&st.tasks, &tasks) {
+            let id = smooth_core::tasks::base(&t.id);
+            if id.contains(":\\") && st.icons.borrow().contains_key(id) {
+                // Its picture was looked for while there was no window to ask.
+                self.to.loader.load(id.to_string(), t.windows.first().copied());
+            }
         }
         if tasks != st.tasks || list != st.wins {
             self.dirty |= topic::APPS;
@@ -2069,7 +2088,7 @@ impl App {
         news.retain(|a| a.phase.wanted(self.st.cfg.alerts.agents));
         let Some(a) = news.into_iter().max_by_key(|a| (a.phase.waits(), a.phase == Phase::Failed)).cloned() else { return };
         let app = self.st.t3().map_or(String::new(), |a| a.id.clone());
-        let looking = !app.is_empty() && self.st.owner.get(&self.st.active) == Some(&app);
+        let looking = !app.is_empty() && self.st.owner.get(&self.st.active).is_some_and(|o| smooth_core::tasks::base(o) == app);
         if looking || self.quiet() {
             return;
         }
@@ -2195,7 +2214,8 @@ impl App {
             }
             self.after(Tick::Restyle, 25);
         }
-        if was.general.size != now.general.size || was.bar.edge != now.bar.edge || was.bar.all_screens != now.bar.all_screens {
+        let screens = |c: &Config| (c.bar.all_screens, c.bar.main_screen.clone(), c.bar.screens_off.clone());
+        if was.general.size != now.general.size || was.bar.edge != now.bar.edge || screens(&was) != screens(&now) {
             let open = self.shown.panel.clone();
             self.start_over();
             // Stay in the settings while trying things out.
@@ -2242,7 +2262,7 @@ impl App {
             self.st.github.clear();
             self.later(Tick::Github, 0);
         }
-        if was.bar.pins != now.bar.pins || was.bar.hidden_apps != now.bar.hidden_apps {
+        if was.bar.pins != now.bar.pins || was.bar.hidden_apps != now.bar.hidden_apps || was.bar.split_browsers != now.bar.split_browsers {
             self.windows();
         }
         if was.bar.pins != now.bar.pins || was.bar.start_pins != now.bar.start_pins {
